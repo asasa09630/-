@@ -289,12 +289,17 @@ export class UI {
       <p>操作：點地板移動，點機台會自動走過去使用。靠近時也可以按 E 或點下方按鈕。</p>
       <p class="hint">進度存在這台裝置的瀏覽器裡。</p>
       <button class="btn danger reset">重新開始（清除所有進度）</button>`);
-    $('.reset', body).addEventListener('click', () => {
-      if (confirm('確定要清除所有進度嗎？')) {
-        this.game.reset();
-        this.close();
-        this.toast('已重新開始，送你 3 次免費抽！');
+    const btn = $('.reset', body);
+    let armed = false;
+    btn.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        btn.textContent = '再按一次確定清除';
+        return;
       }
+      this.game.reset();
+      this.close();
+      this.toast('已重新開始，送你 3 次免費抽！');
     });
   }
 }
