@@ -1,5 +1,8 @@
 // 遊戲狀態與規則（不含畫面）。
-import { ECONOMY, TIERS, ITEMS, ITEM_BY_ID, FREE_PULL_ROW_WEIGHTS } from './config.js';
+import {
+  ECONOMY, TIERS, ITEMS, ITEM_BY_ID, FREE_PULL_ROW_WEIGHTS,
+  MINIGAMES, CLAW, DAILY_TASKS, DAILY_TASK_COUNT,
+} from './config.js';
 
 const SAVE_KEY = 'blindbox-save-v1';
 
@@ -13,14 +16,31 @@ export function weightedPick(weights, rand = Math.random) {
   return entries[entries.length - 1][0];
 }
 
+function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+// 以日期當種子，同一天每次打開都是同一組任務
+function seededRandom(seedStr) {
+  let h = 2166136261;
+  for (const ch of seedStr) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+
 function freshState() {
   return {
     coins: 0,
     tickets: 0,
     freePulls: ECONOMY.freePulls,
     inventory: [], // { uid, itemId, cond }  cond = null 代表尚未鑑定
+    vouchers: [], // 夾娃娃機夾到的代幣兌換券 { uid, coins }
     discovered: {}, // itemId -> 累積獲得次數
-    stats: { pulls: 0, coinsSpent: 0, dartsRounds: 0, dartsBest: 0 },
+    stats: { pulls: 0, coinsSpent: 0, best: {}, plays: {} },
+    daily: null, // { date, tasks: [{ id, progress, claimed }] }
     nextUid: 1,
   };
 }
@@ -29,6 +49,7 @@ export class Game {
   constructor() {
     this.listeners = [];
     this.state = this.load() ?? freshState();
+    this.ensureDaily();
   }
 
   load() {
@@ -37,7 +58,15 @@ export class Game {
       if (!raw) return null;
       const saved = JSON.parse(raw);
       const base = freshState();
-      return { ...base, ...saved, stats: { ...base.stats, ...(saved.stats || {}) } };
+      const stats = { ...base.stats, ...(saved.stats || {}) };
+      stats.best = { ...(stats.best || {}) };
+      stats.plays = { ...(stats.plays || {}) };
+      // 舊版存檔只有飛鏢紀錄
+      if (stats.dartsBest) stats.best.darts = Math.max(stats.best.darts || 0, stats.dartsBest);
+      if (stats.dartsRounds) stats.plays.darts = Math.max(stats.plays.darts || 0, stats.dartsRounds);
+      delete stats.dartsBest;
+      delete stats.dartsRounds;
+      return { ...base, ...saved, stats };
     } catch {
       return null;
     }
@@ -59,9 +88,59 @@ export class Game {
 
   reset() {
     this.state = freshState();
+    this.ensureDaily();
     this.save();
   }
 
+  // ---------- 每日任務 ----------
+  ensureDaily() {
+    const date = todayKey();
+    if (this.state.daily?.date === date) return false;
+    const rand = seededRandom(date);
+    const pool = [...DAILY_TASKS];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    this.state.daily = {
+      date,
+      tasks: pool.slice(0, DAILY_TASK_COUNT).map((t) => ({ id: t.id, progress: 0, claimed: false })),
+    };
+    return true;
+  }
+
+  track(event, value = 1) {
+    this.ensureDaily();
+    for (const t of this.state.daily.tasks) {
+      const def = DAILY_TASKS.find((d) => d.id === t.id);
+      if (!def || def.event !== event) continue;
+      t.progress = def.mode === 'max' ? Math.max(t.progress, value) : t.progress + value;
+    }
+  }
+
+  dailyTasks() {
+    if (this.ensureDaily()) this.save();
+    return this.state.daily.tasks
+      .map((t) => ({ ...t, def: DAILY_TASKS.find((d) => d.id === t.id) }))
+      .filter((t) => t.def)
+      .map((t) => ({ ...t, done: t.progress >= t.def.target }));
+  }
+
+  claimableCount() {
+    return this.dailyTasks().filter((t) => t.done && !t.claimed).length;
+  }
+
+  claimTask(id) {
+    const t = this.state.daily.tasks.find((x) => x.id === id);
+    const def = DAILY_TASKS.find((d) => d.id === id);
+    if (!t || !def || t.claimed || t.progress < def.target) return 0;
+    t.claimed = true;
+    this.state.tickets += def.reward;
+    this.save();
+    return def.reward;
+  }
+
+  // ---------- 盲盒 ----------
   tier(id) {
     return TIERS.find((t) => t.id === id);
   }
@@ -71,7 +150,7 @@ export class Game {
     return this.state.coins >= this.tier(mode).cost;
   }
 
-  // mode: 'free' 或 tier id。回傳 { tier, row, col, item, instance }
+  // mode: 'free' 或 tier id。回傳 { tier, row, col, item, instance, isNew }
   pull(mode) {
     if (!this.canPull(mode)) return null;
     const s = this.state;
@@ -93,10 +172,12 @@ export class Game {
     s.inventory.push(instance);
     s.discovered[item.id] = (s.discovered[item.id] || 0) + 1;
     s.stats.pulls += 1;
+    this.track('pull');
     this.save();
     return { tier, row: tier.row, col, item, instance, isNew };
   }
 
+  // ---------- 服務台 ----------
   exchange(coins) {
     const cost = coins * ECONOMY.ticketsPerCoin;
     if (coins <= 0 || this.state.tickets < cost) return false;
@@ -130,18 +211,47 @@ export class Game {
     const value = this.valueOf(inst);
     this.state.tickets += value;
     this.state.inventory = this.state.inventory.filter((i) => i.uid !== uid);
+    this.track('sell');
+    this.track('earn', value);
     this.save();
     return value;
   }
 
-  finishDarts(score) {
-    const tickets = Math.floor(score / ECONOMY.dartsPointsPerTicket);
+  redeemVouchers() {
+    const total = this.state.vouchers.reduce((s, v) => s + v.coins, 0);
+    if (!total) return 0;
+    this.state.coins += total;
+    this.state.vouchers = [];
+    this.save();
+    return total;
+  }
+
+  // ---------- 小遊戲 ----------
+  finishMini(id, score) {
     const s = this.state;
+    const tickets = Math.floor(Math.max(0, score) / MINIGAMES[id].pointsPerTicket);
     s.tickets += tickets;
-    s.stats.dartsRounds += 1;
-    const isBest = score > s.stats.dartsBest;
-    if (isBest) s.stats.dartsBest = score;
+    s.stats.plays[id] = (s.stats.plays[id] || 0) + 1;
+    const isBest = score > (s.stats.best[id] || 0);
+    if (isBest) s.stats.best[id] = score;
+    this.track(`play:${id}`);
+    this.track(`best:${id}`, score);
+    this.track('earn', tickets);
     this.save();
     return { tickets, isBest };
+  }
+
+  startClaw() {
+    if (this.state.tickets < CLAW.costTickets) return false;
+    this.state.tickets -= CLAW.costTickets;
+    this.state.stats.plays.claw = (this.state.stats.plays.claw || 0) + 1;
+    this.track('play:claw');
+    this.save();
+    return true;
+  }
+
+  winVoucher(coins) {
+    this.state.vouchers.push({ uid: this.state.nextUid++, coins });
+    this.save();
   }
 }

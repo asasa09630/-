@@ -5,7 +5,6 @@
 export const ECONOMY = {
   ticketsPerCoin: 5, // 幾張票券換 1 枚代幣
   freePulls: 3, // 新玩家免費抽次數
-  dartsPointsPerTicket: 10, // 飛鏢每幾分換 1 張票券
   dartsPerRound: 3,
 };
 
@@ -20,9 +19,9 @@ export const RARITY_ORDER = ['SSR', 'SR', 'R', 'N', 'junk'];
 
 // 九宮格三排：row 0 在最上面。pool 為各稀有度權重（加總 100 = 百分比）。
 export const TIERS = [
-  { id: 'top', name: '金賞', desc: '最高級，不會開到垃圾', row: 0, cost: 8, color: '#ffc53d', pool: { R: 40, SR: 45, SSR: 15 } },
-  { id: 'mid', name: '銀賞', desc: '普通價位', row: 1, cost: 3, color: '#c9d3e6', pool: { N: 45, R: 40, SR: 13, SSR: 2 } },
-  { id: 'low', name: '銅賞', desc: '最便宜，可能開到垃圾，也有小機率開到珍藏', row: 2, cost: 1, color: '#d08a4a', pool: { junk: 35, N: 50, R: 13, SR: 2 } },
+  { id: 'top', name: '高價區', short: '高', desc: '最高級，不會開到垃圾', row: 0, cost: 8, color: '#f3d27a', pool: { R: 40, SR: 45, SSR: 15 } },
+  { id: 'mid', name: '一般區', short: '中', desc: '普通價位', row: 1, cost: 3, color: '#d9b45f', pool: { N: 45, R: 40, SR: 13, SSR: 2 } },
+  { id: 'low', name: '入門區', short: '低', desc: '最便宜，可能開到垃圾，也有小機率開到珍藏', row: 2, cost: 1, color: '#b8924a', pool: { junk: 35, N: 50, R: 13, SR: 2 } },
 ];
 
 // 免費抽：九格一起跑，先決定停在哪一排，再用該排的獎池開獎。
@@ -68,3 +67,42 @@ export const ITEMS = [
 ];
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
+
+// 賺票券的小遊戲。pointsPerTicket = 幾分換 1 張票券。
+export const MINIGAMES = {
+  darts: { name: '飛鏢挑戰', icon: '🎯', pointsPerTicket: 10, desc: '準星會晃動，抓準時機點一下射出飛鏢。一局 3 鏢。' },
+  mole: { name: '打地鼠', icon: '🔨', pointsPerTicket: 3, desc: '20 秒內打越多越好。金地鼠 +3 分，打到炸彈 -3 分。' },
+  hoops: { name: '籃球機', icon: '🏀', pointsPerTicket: 5, desc: '30 秒投籃，指標晃到籃框正下方時點一下出手。最後 10 秒每球 3 分，籃框會開始移動。' },
+  slots: { name: '目押老虎機', icon: '🎰', pointsPerTicket: 1, desc: '靠眼力不靠運氣：三個滾輪依序按停止，停在一樣的圖案就有票券。' },
+};
+
+// 老虎機賠率（直接是票券數）
+export const SLOT_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '🍉', '7️⃣'];
+export const SLOT_PAYOUT = { triple7: 15, triple: 6, pair: 1 };
+
+// 夾娃娃機：花票券夾「代幣兌換券」，夾到後拿去服務台換代幣。
+// grip = 對準時夾住不滑落的機率。越大張的券越滑，平均下來每次期望值低於成本。
+export const CLAW = {
+  costTickets: 5,
+  vouchers: [
+    { coins: 1, weight: 6, grip: 0.7, color: '#7fd1ff' },
+    { coins: 2, weight: 3, grip: 0.4, color: '#c8a2ff' },
+    { coins: 5, weight: 1, grip: 0.12, color: '#ffd36b' },
+  ],
+};
+
+// 每日任務：每天從這裡挑 DAILY_TASK_COUNT 個。mode: 'max' 代表看單局最高分。
+export const DAILY_TASK_COUNT = 4;
+export const DAILY_TASKS = [
+  { id: 'darts2', text: '玩 2 局飛鏢', event: 'play:darts', target: 2, reward: 6 },
+  { id: 'mole2', text: '玩 2 局打地鼠', event: 'play:mole', target: 2, reward: 6 },
+  { id: 'hoops2', text: '玩 2 局籃球機', event: 'play:hoops', target: 2, reward: 6 },
+  { id: 'slots3', text: '玩 3 次老虎機', event: 'play:slots', target: 3, reward: 5 },
+  { id: 'claw1', text: '夾 1 次娃娃機', event: 'play:claw', target: 1, reward: 4 },
+  { id: 'pull2', text: '開 2 個盲盒', event: 'pull', target: 2, reward: 8 },
+  { id: 'sell1', text: '在服務台賣出 1 樣物品', event: 'sell', target: 1, reward: 4 },
+  { id: 'earn30', text: '今天靠遊戲和賣東西賺 30 張票券', event: 'earn', target: 30, reward: 10 },
+  { id: 'mole25', text: '打地鼠單局拿到 25 分', event: 'best:mole', target: 25, reward: 8, mode: 'max' },
+  { id: 'hoops20', text: '籃球機單局拿到 20 分', event: 'best:hoops', target: 20, reward: 8, mode: 'max' },
+  { id: 'darts60', text: '飛鏢單局拿到 60 分', event: 'best:darts', target: 60, reward: 8, mode: 'max' },
+];

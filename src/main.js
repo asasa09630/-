@@ -2,8 +2,11 @@
 import * as THREE from 'three';
 import { Game } from './game.js';
 import { UI } from './ui.js';
-import { TIERS } from './config.js';
-import { drawBoard } from './darts.js';
+import { drawBoard } from './minigames/darts.js';
+import {
+  canvasTexture, label, box, buildMysteryMachine, updateMachineCells,
+  buildSlotMachine, buildClawMachine, buildMoleMachine, updateMoles, buildHoopsMachine,
+} from './props.js';
 
 const ROOM = { minX: -8, maxX: 8, minZ: -6, maxZ: 6 };
 const PLAYER_R = 0.35;
@@ -31,45 +34,6 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 30 });
 scene.add(sun);
-
-// ---------- 工具 ----------
-function canvasTexture(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function label(text, { color = '#fff', bg = 'rgba(20,10,40,0.75)', scale = 1 } = {}) {
-  const tex = canvasTexture(512, 128, (ctx, w, h) => {
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.roundRect(8, 8, w - 16, h - 16, 40);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.font = 'bold 64px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, w / 2, h / 2 + 4);
-  });
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sprite.scale.set(2.4 * scale, 0.6 * scale, 1);
-  return sprite;
-}
-
-function box(w, h, d, color, opts = {}) {
-  const m = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts }),
-  );
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
-}
 
 // ---------- 房間 ----------
 const floorTex = canvasTexture(512, 512, (ctx, w) => {
@@ -131,35 +95,13 @@ function addInteractable(def) {
   interactables.push(def);
 }
 
-// 盲盒機
-const machine = new THREE.Group();
-machine.position.set(-4.3, 0, -4.7);
-const cabinet = box(3.2, 4, 1.4, 0x8e1f4f, { roughness: 0.4 });
-cabinet.position.y = 2;
-machine.add(cabinet);
-const glass = box(2.9, 2.9, 0.05, 0x111122, { roughness: 0.1, metalness: 0.3 });
-glass.position.set(0, 2.25, 0.71);
-machine.add(glass);
-const machineCells = [];
-const cellColors = TIERS.map((t) => new THREE.Color(t.color));
-for (let row = 0; row < 3; row++) {
-  machineCells[row] = [];
-  for (let col = 0; col < 3; col++) {
-    const color = cellColors[row];
-    const cell = box(0.72, 0.72, 0.5, color, { emissive: color, emissiveIntensity: 0.15, roughness: 0.35, metalness: 0.2 });
-    cell.position.set((col - 1) * 0.92, 3.17 - row * 0.92, 0.62);
-    // 緞帶
-    const ribbon = box(0.12, 0.74, 0.52, 0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.05 });
-    cell.add(ribbon);
-    machine.add(cell);
-    machineCells[row][col] = cell;
-  }
-}
-const machineLabel = label('🎁 盲盒機');
-machineLabel.position.set(0, 4.55, 0);
-machine.add(machineLabel);
+// 神秘盲盒機
+const mystery = buildMysteryMachine();
+const machine = mystery.group;
+const machineCells = mystery.cells;
+machine.position.set(-4.3, 0, -5.2);
 scene.add(machine);
-obstacles.push({ minX: -5.9, maxX: -2.7, minZ: -5.4, maxZ: -4.0 });
+obstacles.push({ minX: -5.7, maxX: -2.9, minZ: -5.9, maxZ: -4.55 });
 
 // 飛鏢靶
 const darts = new THREE.Group();
@@ -222,22 +164,27 @@ desk.add(deskLabel);
 scene.add(desk);
 obstacles.push({ minX: -7.3, maxX: -5.95, minZ: 0.7, maxZ: 4.1 });
 
-// 裝飾：展示架
-const shelf = new THREE.Group();
-shelf.position.set(0.2, 0, -5.55);
-for (let i = 0; i < 3; i++) {
-  const plank = box(3, 0.08, 0.6, 0x6b4b2a);
-  plank.position.y = 0.6 + i * 0.8;
-  shelf.add(plank);
-  for (let k = 0; k < 4; k++) {
-    const c = [0xff6b9a, 0x6bd5ff, 0xffd36b, 0x9b6bff][(i + k) % 4];
-    const b = box(0.4, 0.45, 0.4, c, { emissive: c, emissiveIntensity: 0.08 });
-    b.position.set(-1.1 + k * 0.73, 0.88 + i * 0.8, 0);
-    shelf.add(b);
-  }
+// 老虎機（後牆中間）
+const slotMachine = buildSlotMachine();
+slotMachine.position.set(0.3, 0, -5.35);
+scene.add(slotMachine);
+obstacles.push({ minX: -0.5, maxX: 1.25, minZ: -6, maxZ: -4.75 });
+
+// 右牆三台：正面朝 -x
+function placeOnRightWall(group, z, depth) {
+  group.rotation.y = -Math.PI / 2;
+  group.position.set(ROOM.maxX - depth / 2 - 0.1, 0, z);
+  scene.add(group);
 }
-scene.add(shelf);
-obstacles.push({ minX: -1.4, maxX: 1.8, minZ: -6, maxZ: -5.2 });
+const clawM = buildClawMachine();
+placeOnRightWall(clawM.group, -2.5, 1.4);
+obstacles.push({ minX: 6.4, maxX: 8, minZ: -3.35, maxZ: -1.65 });
+const moleM = buildMoleMachine();
+placeOnRightWall(moleM.group, 0.9, 1.5);
+obstacles.push({ minX: 6.3, maxX: 8, minZ: 0.0, maxZ: 1.8 });
+const hoopsM = buildHoopsMachine();
+placeOnRightWall(hoopsM.group, 4.0, 2.1);
+obstacles.push({ minX: 5.75, maxX: 8, minZ: 3.25, maxZ: 4.75 });
 
 // ---------- 玩家 ----------
 const player = new THREE.Group();
@@ -279,21 +226,17 @@ const ui = new UI(game, {
   },
 });
 
-addInteractable({
-  name: 'machine', prompt: '🎁 使用盲盒機', root: machine,
-  approach: new THREE.Vector3(-4.3, 0, -3.1), face: new THREE.Vector3(0, 0, -1),
-  open: () => ui.openGacha(),
-});
-addInteractable({
-  name: 'darts', prompt: '🎯 玩飛鏢', root: darts,
-  approach: new THREE.Vector3(4.5, 0, -2.4), face: new THREE.Vector3(0, 0, -1),
-  open: () => ui.openDarts(),
-});
-addInteractable({
-  name: 'desk', prompt: '🛎️ 找服務台', root: desk,
-  approach: new THREE.Vector3(-5.3, 0, 2.4), face: new THREE.Vector3(-1, 0, 0),
-  open: () => ui.openDesk(),
-});
+const R = new THREE.Vector3(1, 0, 0); // 面向右牆
+const BACK = new THREE.Vector3(0, 0, -1);
+[
+  { name: 'machine', prompt: '🎁 神秘盲盒', root: machine, approach: [-4.3, -3.75], face: BACK, open: () => ui.openGacha() },
+  { name: 'slots', prompt: '🎰 老虎機', root: slotMachine, approach: [0.3, -4.1], face: BACK, open: () => ui.openMini('slots') },
+  { name: 'darts', prompt: '🎯 玩飛鏢', root: darts, approach: [4.5, -2.3], face: BACK, open: () => ui.openMini('darts') },
+  { name: 'claw', prompt: '🧸 夾娃娃機', root: clawM.group, approach: [5.8, -2.5], face: R, open: () => ui.openClaw() },
+  { name: 'mole', prompt: '🔨 打地鼠', root: moleM.group, approach: [5.7, 0.9], face: R, open: () => ui.openMini('mole') },
+  { name: 'hoops', prompt: '🏀 籃球機', root: hoopsM.group, approach: [5.15, 4.0], face: R, open: () => ui.openMini('hoops') },
+  { name: 'desk', prompt: '🛎️ 找服務台', root: desk, approach: [-5.3, 2.4], face: new THREE.Vector3(-1, 0, 0), open: () => ui.openDesk() },
+].forEach((d) => addInteractable({ ...d, approach: new THREE.Vector3(d.approach[0], 0, d.approach[1]) }));
 
 // ---------- 移動 ----------
 let target = null;
@@ -392,6 +335,7 @@ resize();
 const clock = new THREE.Clock();
 const camTarget = new THREE.Vector3();
 let walkPhase = 0;
+let sinceRender = 1;
 camera.position.copy(player.position).add(CAM_OFFSET);
 
 function tick() {
@@ -441,13 +385,10 @@ function tick() {
   marker.rotation.z += dt * 2;
 
   // 機台燈光：跑馬燈時亮被選中的格子，平常緩慢呼吸
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-    const cell = machineCells[r][c];
-    const want = highlighted
-      ? (cell === highlighted ? 2.2 : 0.05)
-      : 0.15 + 0.25 * Math.max(0, Math.sin(t * 2 - (r * 3 + c) * 0.6));
-    cell.material.emissiveIntensity += (want - cell.material.emissiveIntensity) * Math.min(1, dt * 20);
-  }
+  updateMachineCells(machineCells, highlighted, t, dt);
+  updateMoles(moleM.moles, t);
+  clawM.claw.position.x = Math.sin(t * 0.7) * 0.45;
+  clawM.claw.position.z = Math.cos(t * 0.5) * 0.3;
   neonLight.intensity = 5 + Math.sin(t * 3) * 1.2;
   npc.rotation.y = Math.atan2(player.position.x - (desk.position.x + npc.position.x), player.position.z - desk.position.z);
 
@@ -464,7 +405,12 @@ function tick() {
   camera.position.lerp(camTarget, Math.min(1, dt * 4));
   camera.lookAt(player.position.x, 1, player.position.z - 1);
 
-  renderer.render(scene, camera);
+  // 視窗或小遊戲蓋住畫面時降到每秒約 8 張，省電也讓小遊戲更順
+  sinceRender += dt;
+  if (!modalOpen || highlighted || sinceRender > 0.12) {
+    renderer.render(scene, camera);
+    sinceRender = 0;
+  }
   requestAnimationFrame(tick);
 }
 tick();

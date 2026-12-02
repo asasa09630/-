@@ -161,3 +161,103 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .pill { font-size: 13px; padding: 5px 10px; }
   #help { font-size: 12px; }
 }
+
+/* ---------- 共用補充 ---------- */
+.center { text-align: center; justify-content: center; }
+.btn.primary { background: linear-gradient(135deg, var(--pink), #a45cff); border: 0; color: #fff; }
+.badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 12px; margin-left: 2px; }
+
+/* ---------- 小遊戲 ---------- */
+.mg-wrap { display: grid; gap: 10px; justify-items: center; margin-top: 10px; }
+.mg-canvas { display: block; width: 100%; max-width: 360px; border-radius: 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mg-start { display: flex; justify-content: center; margin-top: 14px; }
+.mg-start .btn { font-size: 18px; padding: 12px 40px; }
+.mg-result { text-align: center; margin-top: 12px; }
+.mg-result .big { font-size: 26px; font-weight: 800; color: var(--gold); }
+.big-stop { width: 100%; max-width: 360px; font-size: 18px; padding: 14px; background: linear-gradient(180deg, #ff5470, #c3213e); border: 0; color: #fff; }
+.claw-wallet { margin-top: 10px; }
+
+/* ---------- 服務台兌換券 ---------- */
+.voucher-box { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--panel-2); border: 1px dashed var(--gold); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.vlist { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.vchip { background: var(--gold); color: #1a1433; font-weight: 800; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
+
+/* ---------- 每日任務 ---------- */
+.tasks { display: grid; gap: 8px; }
+.task { display: flex; align-items: center; gap: 12px; background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
+.task.is-claimed { opacity: .55; }
+.task-main { flex: 1; min-width: 0; }
+.task-text { font-weight: 600; }
+.task-bar { height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; margin: 6px 0 2px; overflow: hidden; }
+.task-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.task-num { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.claimed { font-size: 13px; color: var(--muted); }
+
+/* ---------- 神秘盲盒（黑金機台） ---------- */
+.panel.gold {
+  --g1: #f6dc8d; --g2: #c9a24a; --g3: #8a6a2a; --ink: #0d0b08; --ink-2: #17140f;
+  width: min(440px, 100%); background: radial-gradient(120% 80% at 50% 0%, #2a2216, var(--ink) 60%);
+  border: 2px solid var(--g2); box-shadow: 0 0 0 1px #000, 0 0 40px rgba(201, 162, 74, 0.25), 0 20px 60px rgba(0, 0, 0, .6);
+}
+.panel.gold header { border: 0; padding: 8px 12px 0; justify-content: flex-end; }
+.panel.gold header h2 { display: none; }
+.panel.gold .panel-body { padding: 4px 16px 18px; }
+.mbox { display: grid; gap: 12px; color: var(--g1); }
+.mb-head { text-align: center; border: 1.5px solid var(--g2); border-radius: 14px; padding: 12px 8px 10px; background: linear-gradient(180deg, #221c12, #0f0d09); }
+.mb-title {
+  font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 900; font-size: clamp(34px, 11vw, 46px); letter-spacing: .18em; line-height: 1.1;
+  background: linear-gradient(180deg, #fff3c4, var(--g1) 40%, var(--g2) 75%, var(--g3)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: 0 2px 10px rgba(201, 162, 74, .25);
+}
+.mb-sub { font-size: 11px; letter-spacing: .3em; color: var(--g2); margin-top: 6px; }
+.mb-grid { border: 1.5px solid var(--g2); border-radius: 14px; padding: 10px; background: linear-gradient(160deg, #15120d, #050403); display: grid; gap: 8px; }
+.mb-row { display: grid; grid-template-columns: 30px repeat(3, 1fr); gap: 8px; transition: opacity .2s; }
+.mb-tag { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--g3); border-radius: 6px; font-weight: 800; font-size: 13px; color: var(--g1); background: #0d0b08; }
+.mb-row.on .mb-tag { background: linear-gradient(135deg, var(--g3), var(--g1) 45%, #fff6cf 55%, var(--g2)); color: #2a1d06; border-color: var(--g1); }
+.mb-div { height: 2px; margin-left: 38px; background: linear-gradient(90deg, transparent, var(--g2), var(--g1), var(--g2), transparent); }
+.mb-cell {
+  aspect-ratio: 1.15; border-radius: 6px; display: grid; place-items: center; position: relative;
+  background: linear-gradient(135deg, #2a2620, #0a0908 55%, #1c1914); border: 1.5px solid var(--g3);
+  box-shadow: inset 0 0 0 5px #0d0b08, inset 0 0 0 6px rgba(201, 162, 74, .35);
+  transition: transform .08s, box-shadow .08s, filter .2s;
+}
+.mb-row.on .mb-cell { border-color: var(--g1); }
+.mb-cell span { font-family: "Noto Serif TC", serif; font-weight: 900; font-size: clamp(26px, 8vw, 36px); background: linear-gradient(180deg, #fff1b8, var(--g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mb-grid.spinning-row .mb-row:not(.on) { opacity: .35; }
+.mb-cell.lit { transform: scale(1.06); border-color: #fff3c4; box-shadow: inset 0 0 0 5px #0d0b08, inset 0 0 0 6px var(--g1), 0 0 22px rgba(246, 220, 141, .8); filter: brightness(1.4); }
+.mb-cell.chosen { animation: mbChosen .3s ease-in-out infinite alternate; }
+.mb-cell.opened span { opacity: 0; }
+.mb-cell.opened::after { content: "🎁"; position: absolute; font-size: 28px; animation: drop .7s ease-in forwards; }
+@keyframes mbChosen { to { box-shadow: inset 0 0 0 5px #0d0b08, inset 0 0 0 6px #fff, 0 0 36px var(--g1); } }
+@keyframes drop { to { transform: translateY(240px) scale(.6); opacity: 0; } }
+.mb-prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mb-price { border: 1px solid var(--g3); border-radius: 10px; padding: 8px 4px; text-align: center; background: #100e0a; cursor: pointer; }
+.mb-price small { display: block; font-size: 11px; color: var(--g2); letter-spacing: .1em; }
+.mb-price b { font-family: "Noto Serif TC", serif; font-size: 18px; color: var(--g1); }
+.mb-price.on { border-color: var(--g1); box-shadow: 0 0 12px rgba(246, 220, 141, .3); }
+.mb-info { display: grid; grid-template-columns: 1fr 104px; gap: 8px; }
+.mb-rules { border: 1px solid var(--g3); border-radius: 10px; padding: 8px 10px; background: #100e0a; font-size: 12px; color: #e9dcb8; }
+.mb-rules b { color: var(--g1); font-size: 13px; }
+.mb-rules p { margin: 4px 0 0; }
+.mb-slot { border: 1px solid var(--g2); border-radius: 12px; background: linear-gradient(180deg, #2a2216, #0d0b08); color: var(--g1); display: grid; place-items: center; gap: 4px; padding: 8px 4px; font-weight: 800; letter-spacing: .15em; }
+.mb-slot .slot-bar { width: 56px; height: 7px; border-radius: 4px; background: linear-gradient(90deg, var(--g3), #fff3c4, var(--g3)); box-shadow: inset 0 1px 2px #000; }
+.mb-slot small { font-size: 10px; letter-spacing: 0; color: var(--g2); font-weight: 600; }
+.mb-slot:not(:disabled):hover { box-shadow: 0 0 16px rgba(246, 220, 141, .4); }
+.mb-slot:disabled { opacity: .5; cursor: not-allowed; }
+.mb-btns { display: flex; justify-content: center; gap: 14px; }
+.mb-pick { width: 76px; height: 40px; border-radius: 999px; border: 2px solid var(--g3); background: #0d0b08; color: var(--g1); font-weight: 900; font-size: 17px; box-shadow: 0 4px 0 #3a2c10; }
+.mb-pick.on { background: linear-gradient(135deg, var(--g3), var(--g1) 45%, #fff6cf 55%, var(--g2)); color: #2a1d06; border-color: var(--g1); }
+.mb-pick:active { transform: translateY(2px); box-shadow: 0 2px 0 #3a2c10; }
+.mb-freebtn { width: 100%; border: 0; border-radius: 12px; padding: 10px; font-weight: 800; background: linear-gradient(135deg, var(--pink), #a45cff); color: #fff; }
+.mb-freebtn small { display: block; font-weight: 400; font-size: 12px; }
+.mb-tip { margin: 0; text-align: center; font-size: 12px; color: var(--g2); }
+.mb-tray { position: relative; border: 1.5px solid var(--g2); border-radius: 12px; min-height: 58px; background: linear-gradient(180deg, #000, #15120d); display: grid; place-items: center; box-shadow: inset 0 8px 16px #000; }
+.tray-label { letter-spacing: .3em; font-weight: 700; color: var(--g2); }
+.tray-prize { font-size: 12px; color: #e9dcb8; }
+.mb-tray.got { animation: trayGlow .8s ease-out; }
+@keyframes trayGlow { 30% { box-shadow: inset 0 8px 16px #000, 0 0 30px var(--g1); } }
+.panel.gold .reveal { border-radius: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shake, .mb-cell.chosen, #prompt, .card, .rarity-SSR { animation: none !important; }
+}
