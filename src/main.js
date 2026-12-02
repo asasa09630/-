@@ -382,7 +382,8 @@ function resize() {
   camera.aspect = w / h;
   // 直立手機畫面拉遠一點，才看得到整間房
   const portrait = h > w;
-  CAM_OFFSET.set(0, portrait ? 15 : 10, portrait ? 13 : 9.5);
+  camera.fov = portrait ? 62 : 48;
+  CAM_OFFSET.set(0, portrait ? 17 : 10, portrait ? 14 : 9.5);
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
