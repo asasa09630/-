@@ -25,6 +25,7 @@ scene.fog = new THREE.Fog(0x1a1433, 22, 42);
 
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
 const CAM_OFFSET = new THREE.Vector3(0, 10, 9.5);
+let lookAhead = 1;
 
 // ---------- 燈光 ----------
 scene.add(new THREE.HemisphereLight(0xbfb6ff, 0x2a2040, 0.9));
@@ -326,6 +327,7 @@ function resize() {
   // 直立手機畫面拉遠一點，才看得到整間房
   const portrait = h > w;
   camera.fov = portrait ? 62 : 48;
+  lookAhead = portrait ? 4.5 : 1;
   CAM_OFFSET.set(0, portrait ? 17 : 10, portrait ? 14 : 9.5);
   camera.updateProjectionMatrix();
 }
@@ -403,7 +405,7 @@ function tick() {
   // 鏡頭跟隨
   camTarget.copy(player.position).add(CAM_OFFSET);
   camera.position.lerp(camTarget, Math.min(1, dt * 4));
-  camera.lookAt(player.position.x, 1, player.position.z - 1);
+  camera.lookAt(player.position.x, 1, player.position.z - lookAhead);
 
   // 視窗或小遊戲蓋住畫面時降到每秒約 8 張，省電也讓小遊戲更順
   sinceRender += dt;
