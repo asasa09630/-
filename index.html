@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>盲盒樂園</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="hud">
+    <div class="stats">
+      <span class="pill" title="代幣：用來抽盲盒">🪙 <b id="hud-coins">0</b></span>
+      <span class="pill" title="票券：玩小遊戲、賣東西獲得，到服務台換代幣">🎟️ <b id="hud-tickets">0</b></span>
+      <span class="pill free" id="hud-free-wrap" title="新手免費抽">🎉 免費 <b id="hud-free">3</b></span>
+    </div>
+    <div class="menu">
+      <button class="pill btn-hud" id="btn-collection">📖 圖鑑 <b id="hud-collection">0/30</b></button>
+      <button class="pill btn-hud" id="btn-odds">📊 機率</button>
+      <button class="pill btn-hud" id="btn-settings" aria-label="設定">⚙️</button>
+    </div>
+  </div>
+
+  <button id="prompt" hidden></button>
+  <div id="help">點地板移動・點機台自動走過去</div>
+  <div id="toasts"></div>
+
+  <div id="modal" hidden><div id="modal-panel" class="panel"></div></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

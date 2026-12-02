@@ -1,0 +1,475 @@
+// 3D 遊樂間：點地板移動，點機台自動走過去互動。
+import * as THREE from 'three';
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { TIERS } from './config.js';
+import { drawBoard } from './darts.js';
+
+const ROOM = { minX: -8, maxX: 8, minZ: -6, maxZ: 6 };
+const PLAYER_R = 0.35;
+const SPEED = 4.2;
+
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1433);
+scene.fog = new THREE.Fog(0x1a1433, 22, 42);
+
+const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
+const CAM_OFFSET = new THREE.Vector3(0, 10, 9.5);
+
+// ---------- 燈光 ----------
+scene.add(new THREE.HemisphereLight(0xbfb6ff, 0x2a2040, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(4, 12, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 30 });
+scene.add(sun);
+
+// ---------- 工具 ----------
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function label(text, { color = '#fff', bg = 'rgba(20,10,40,0.75)', scale = 1 } = {}) {
+  const tex = canvasTexture(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(8, 8, w - 16, h - 16, 40);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.font = 'bold 64px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 4);
+  });
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.scale.set(2.4 * scale, 0.6 * scale, 1);
+  return sprite;
+}
+
+function box(w, h, d, color, opts = {}) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts }),
+  );
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+// ---------- 房間 ----------
+const floorTex = canvasTexture(512, 512, (ctx, w) => {
+  const n = 8;
+  const s = w / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    ctx.fillStyle = (i + j) % 2 ? '#3b2f63' : '#46397a';
+    ctx.fillRect(i * s, j * s, s, s);
+  }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+floorTex.repeat.set(2, 1.5);
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM.maxX - ROOM.minX, ROOM.maxZ - ROOM.minZ),
+  new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 }),
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x2b2050, roughness: 0.9 });
+const backWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 5), wallMat);
+backWall.position.set(0, 2.5, ROOM.minZ);
+backWall.receiveShadow = true;
+scene.add(backWall);
+const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 5), wallMat);
+leftWall.rotation.y = Math.PI / 2;
+leftWall.position.set(ROOM.minX, 2.5, 0);
+scene.add(leftWall);
+const rightWall = leftWall.clone();
+rightWall.rotation.y = -Math.PI / 2;
+rightWall.position.x = ROOM.maxX;
+scene.add(rightWall);
+
+// 霓虹招牌
+// 牆上招牌用平面（Sprite 會轉向鏡頭而插進牆裡）
+const neon = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), new THREE.MeshBasicMaterial({
+  map: label('✦ 盲盒樂園 ✦', { color: '#ff7ad9', bg: 'rgba(0,0,0,0)' }).material.map, transparent: true,
+}));
+neon.position.set(0, 4.1, ROOM.minZ + 0.05);
+scene.add(neon);
+const neonLight = new THREE.PointLight(0xff4fd8, 6, 9);
+neonLight.position.set(0, 3.8, -5);
+scene.add(neonLight);
+
+// 霓虹地板邊條
+for (const [x, z, w, d] of [[0, ROOM.minZ + 0.05, 16, 0.08], [ROOM.minX + 0.05, 0, 0.08, 12], [ROOM.maxX - 0.05, 0, 0.08, 12]]) {
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+  strip.position.set(x, 0.03, z);
+  scene.add(strip);
+}
+
+// ---------- 互動物件 ----------
+const interactables = []; // { name, prompt, approach: Vector3, face: Vector3, open, root }
+const obstacles = []; // { minX, maxX, minZ, maxZ }
+
+function addInteractable(def) {
+  def.root.traverse((o) => (o.userData.interact = def));
+  interactables.push(def);
+}
+
+// 盲盒機
+const machine = new THREE.Group();
+machine.position.set(-4.3, 0, -4.7);
+const cabinet = box(3.2, 4, 1.4, 0x8e1f4f, { roughness: 0.4 });
+cabinet.position.y = 2;
+machine.add(cabinet);
+const glass = box(2.9, 2.9, 0.05, 0x111122, { roughness: 0.1, metalness: 0.3 });
+glass.position.set(0, 2.25, 0.71);
+machine.add(glass);
+const machineCells = [];
+const cellColors = TIERS.map((t) => new THREE.Color(t.color));
+for (let row = 0; row < 3; row++) {
+  machineCells[row] = [];
+  for (let col = 0; col < 3; col++) {
+    const color = cellColors[row];
+    const cell = box(0.72, 0.72, 0.5, color, { emissive: color, emissiveIntensity: 0.15, roughness: 0.35, metalness: 0.2 });
+    cell.position.set((col - 1) * 0.92, 3.17 - row * 0.92, 0.62);
+    // 緞帶
+    const ribbon = box(0.12, 0.74, 0.52, 0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.05 });
+    cell.add(ribbon);
+    machine.add(cell);
+    machineCells[row][col] = cell;
+  }
+}
+const machineLabel = label('🎁 盲盒機');
+machineLabel.position.set(0, 4.55, 0);
+machine.add(machineLabel);
+scene.add(machine);
+obstacles.push({ minX: -5.9, maxX: -2.7, minZ: -5.4, maxZ: -4.0 });
+
+// 飛鏢靶
+const darts = new THREE.Group();
+darts.position.set(4.5, 0, ROOM.minZ);
+const boardTex = canvasTexture(340, 340, (ctx) => drawBoard(ctx));
+const board = new THREE.Mesh(
+  new THREE.CircleGeometry(0.95, 48),
+  new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.7 }),
+);
+board.position.set(0, 2.2, 0.1);
+darts.add(board);
+const boardBack = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 48), new THREE.MeshStandardMaterial({ color: 0x3a2412 }));
+boardBack.rotation.x = Math.PI / 2;
+boardBack.position.set(0, 2.2, 0.03);
+darts.add(boardBack);
+const dartsLabel = label('🎯 飛鏢挑戰');
+dartsLabel.position.set(0, 3.6, 0.9);
+darts.add(dartsLabel);
+const throwLine = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.03, 0.1), new THREE.MeshBasicMaterial({ color: 0xffd400 }));
+throwLine.position.set(0, 0.02, 3.4);
+darts.add(throwLine);
+// 讓點擊範圍大一點
+const dartsHit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.3), new THREE.MeshBasicMaterial({ visible: false }));
+dartsHit.position.set(0, 2.2, 0.2);
+darts.add(dartsHit);
+scene.add(darts);
+const dartsLight = new THREE.SpotLight(0xfff2cc, 18, 8, 0.5, 0.5);
+dartsLight.position.set(4.5, 4.6, -3.5);
+dartsLight.target = board;
+scene.add(dartsLight);
+
+// 服務台
+const desk = new THREE.Group();
+desk.position.set(-6.6, 0, 2.4);
+const counter = box(1.1, 1.1, 3.2, 0xd9a441, { roughness: 0.5 });
+counter.position.y = 0.55;
+desk.add(counter);
+const counterTop = box(1.3, 0.1, 3.4, 0xf3e3bd);
+counterTop.position.y = 1.15;
+desk.add(counterTop);
+const bell = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.8, roughness: 0.2 }));
+bell.position.set(0.2, 1.2, 0.4);
+desk.add(bell);
+// 店員
+const npc = new THREE.Group();
+const npcBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.7, 6, 12), new THREE.MeshStandardMaterial({ color: 0xff8a3d }));
+npcBody.position.y = 0.9;
+npcBody.castShadow = true;
+const npcHead = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), new THREE.MeshStandardMaterial({ color: 0xffe0bd }));
+npcHead.position.y = 1.75;
+npcHead.castShadow = true;
+const npcHat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.2, 16), new THREE.MeshStandardMaterial({ color: 0xff4f6d }));
+npcHat.position.y = 2.02;
+npc.add(npcBody, npcHead, npcHat);
+npc.position.set(-0.85, 0, 0);
+desk.add(npc);
+const deskLabel = label('🛎️ 服務台');
+deskLabel.position.set(0, 2.8, 0);
+desk.add(deskLabel);
+scene.add(desk);
+obstacles.push({ minX: -7.3, maxX: -5.95, minZ: 0.7, maxZ: 4.1 });
+
+// 裝飾：展示架
+const shelf = new THREE.Group();
+shelf.position.set(0.2, 0, -5.55);
+for (let i = 0; i < 3; i++) {
+  const plank = box(3, 0.08, 0.6, 0x6b4b2a);
+  plank.position.y = 0.6 + i * 0.8;
+  shelf.add(plank);
+  for (let k = 0; k < 4; k++) {
+    const c = [0xff6b9a, 0x6bd5ff, 0xffd36b, 0x9b6bff][(i + k) % 4];
+    const b = box(0.4, 0.45, 0.4, c, { emissive: c, emissiveIntensity: 0.08 });
+    b.position.set(-1.1 + k * 0.73, 0.88 + i * 0.8, 0);
+    shelf.add(b);
+  }
+}
+scene.add(shelf);
+obstacles.push({ minX: -1.4, maxX: 1.8, minZ: -6, maxZ: -5.2 });
+
+// ---------- 玩家 ----------
+const player = new THREE.Group();
+const pBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.6, 6, 12), new THREE.MeshStandardMaterial({ color: 0x2ec4b6 }));
+pBody.position.y = 0.75;
+pBody.castShadow = true;
+const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), new THREE.MeshStandardMaterial({ color: 0xffe0bd }));
+pHead.position.y = 1.5;
+pHead.castShadow = true;
+const pCap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a86ff }));
+pCap.position.y = 1.58;
+const pVisor = box(0.3, 0.04, 0.25, 0x3a86ff);
+pVisor.position.set(0, 1.6, 0.3);
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+eyeL.position.set(-0.1, 1.5, 0.25);
+const eyeR = eyeL.clone();
+eyeR.position.x = 0.1;
+player.add(pBody, pHead, pCap, pVisor, eyeL, eyeR);
+player.position.set(0, 0, 2.5);
+scene.add(player);
+
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 32), new THREE.MeshBasicMaterial({ color: 0x00ffd0, transparent: true, opacity: 0.8 }));
+marker.rotation.x = -Math.PI / 2;
+marker.position.y = 0.02;
+marker.visible = false;
+scene.add(marker);
+
+// ---------- 遊戲 / UI ----------
+const game = new Game();
+let modalOpen = false;
+let highlighted = null;
+const ui = new UI(game, {
+  onHighlight(row, col) {
+    highlighted = row == null ? null : machineCells[row][col];
+  },
+  onModal(open) {
+    modalOpen = open;
+  },
+});
+
+addInteractable({
+  name: 'machine', prompt: '🎁 使用盲盒機', root: machine,
+  approach: new THREE.Vector3(-4.3, 0, -3.1), face: new THREE.Vector3(0, 0, -1),
+  open: () => ui.openGacha(),
+});
+addInteractable({
+  name: 'darts', prompt: '🎯 玩飛鏢', root: darts,
+  approach: new THREE.Vector3(4.5, 0, -2.4), face: new THREE.Vector3(0, 0, -1),
+  open: () => ui.openDarts(),
+});
+addInteractable({
+  name: 'desk', prompt: '🛎️ 找服務台', root: desk,
+  approach: new THREE.Vector3(-5.3, 0, 2.4), face: new THREE.Vector3(-1, 0, 0),
+  open: () => ui.openDesk(),
+});
+
+// ---------- 移動 ----------
+let target = null;
+let pendingAction = null;
+
+function clampToRoom(v) {
+  v.x = THREE.MathUtils.clamp(v.x, ROOM.minX + PLAYER_R + 0.2, ROOM.maxX - PLAYER_R - 0.2);
+  v.z = THREE.MathUtils.clamp(v.z, ROOM.minZ + PLAYER_R + 0.2, ROOM.maxZ - PLAYER_R - 0.2);
+  return v;
+}
+
+function pushOutOfObstacles(p) {
+  for (const o of obstacles) {
+    const minX = o.minX - PLAYER_R, maxX = o.maxX + PLAYER_R, minZ = o.minZ - PLAYER_R, maxZ = o.maxZ + PLAYER_R;
+    if (p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ) {
+      const dl = p.x - minX, dr = maxX - p.x, dt = p.z - minZ, db = maxZ - p.z;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) p.x = minX;
+      else if (m === dr) p.x = maxX;
+      else if (m === dt) p.z = minZ;
+      else p.z = maxZ;
+    }
+  }
+}
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downAt = null;
+
+canvas.addEventListener('pointerdown', (e) => {
+  downAt = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!downAt || modalOpen) return;
+  const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+  downAt = null;
+  if (moved > 10) return;
+  const rect = canvas.getBoundingClientRect();
+  pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects([...interactables.map((i) => i.root), floor], true);
+  for (const h of hits) {
+    const def = h.object.userData.interact;
+    if (def) {
+      walkTo(def.approach.clone(), def);
+      return;
+    }
+    if (h.object === floor) {
+      walkTo(clampToRoom(h.point.clone()), null);
+      return;
+    }
+  }
+});
+
+function walkTo(point, def) {
+  point.y = 0;
+  pushOutOfObstacles(point);
+  target = point;
+  pendingAction = def;
+  marker.position.set(point.x, 0.02, point.z);
+  marker.visible = true;
+}
+
+function nearest() {
+  let best = null;
+  let bestD = 1.8;
+  for (const def of interactables) {
+    const d = Math.hypot(player.position.x - def.approach.x, player.position.z - def.approach.z);
+    if (d < bestD) { best = def; bestD = d; }
+  }
+  return best;
+}
+
+const promptBtn = document.getElementById('prompt');
+let promptFor = null;
+promptBtn.addEventListener('click', () => promptFor && !modalOpen && promptFor.open());
+window.addEventListener('keydown', (e) => {
+  if ((e.key === 'e' || e.key === 'E') && promptFor && !modalOpen) promptFor.open();
+});
+
+// ---------- 主迴圈 ----------
+function resize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // 直立手機畫面拉遠一點，才看得到整間房
+  const portrait = h > w;
+  CAM_OFFSET.set(0, portrait ? 15 : 10, portrait ? 13 : 9.5);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const clock = new THREE.Clock();
+const camTarget = new THREE.Vector3();
+let walkPhase = 0;
+camera.position.copy(player.position).add(CAM_OFFSET);
+
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // 玩家移動
+  let moving = false;
+  if (target) {
+    const dx = target.x - player.position.x;
+    const dz = target.z - player.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.06) {
+      target = null;
+      marker.visible = false;
+      if (pendingAction) {
+        const def = pendingAction;
+        pendingAction = null;
+        player.rotation.y = Math.atan2(def.face.x, def.face.z);
+        def.open();
+      }
+    } else {
+      const step = Math.min(SPEED * dt, dist);
+      player.position.x += (dx / dist) * step;
+      player.position.z += (dz / dist) * step;
+      pushOutOfObstacles(player.position);
+      clampToRoom(player.position);
+      const want = Math.atan2(dx, dz);
+      let diff = want - player.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      player.rotation.y += diff * Math.min(1, dt * 12);
+      moving = true;
+      // 被障礙物卡住就放棄這次移動
+      if (step > 0 && Math.hypot(target.x - player.position.x, target.z - player.position.z) > dist - step * 0.2 && dist > 0.3) {
+        if ((player.userData.stuck = (player.userData.stuck || 0) + dt) > 0.4) {
+          target = null;
+          pendingAction = null;
+          marker.visible = false;
+        }
+      } else {
+        player.userData.stuck = 0;
+      }
+    }
+  }
+  walkPhase += moving ? dt * 12 : 0;
+  pBody.position.y = 0.75 + (moving ? Math.abs(Math.sin(walkPhase)) * 0.08 : Math.sin(t * 2) * 0.015);
+  marker.rotation.z += dt * 2;
+
+  // 機台燈光：跑馬燈時亮被選中的格子，平常緩慢呼吸
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const cell = machineCells[r][c];
+    const want = highlighted
+      ? (cell === highlighted ? 2.2 : 0.05)
+      : 0.15 + 0.25 * Math.max(0, Math.sin(t * 2 - (r * 3 + c) * 0.6));
+    cell.material.emissiveIntensity += (want - cell.material.emissiveIntensity) * Math.min(1, dt * 20);
+  }
+  neonLight.intensity = 5 + Math.sin(t * 3) * 1.2;
+  npc.rotation.y = Math.atan2(player.position.x - (desk.position.x + npc.position.x), player.position.z - desk.position.z);
+
+  // 提示按鈕
+  const near = !modalOpen && !target ? nearest() : null;
+  if (near !== promptFor) {
+    promptFor = near;
+    promptBtn.hidden = !near;
+    if (near) promptBtn.textContent = `${near.prompt}（E）`;
+  }
+
+  // 鏡頭跟隨
+  camTarget.copy(player.position).add(CAM_OFFSET);
+  camera.position.lerp(camTarget, Math.min(1, dt * 4));
+  camera.lookAt(player.position.x, 1, player.position.z - 1);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+
+// 第一次進來的歡迎訊息
+if (game.state.stats.pulls === 0 && game.state.freePulls > 0) {
+  setTimeout(() => ui.toast('歡迎！你有 3 次免費抽，走到左邊的盲盒機試試看'), 600);
+}
+window.__game = { game, ui };
