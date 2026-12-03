@@ -73,6 +73,8 @@ const FACE_W = 600, FACE_H = 1060;
 const M_W = 2.6, M_H = 4.6, M_D = 1.1, M_BASE = 0.25;
 const CELL_X = (c) => 100 + c * 150, CELL_W = 140;
 const ROW_Y = (r) => 210 + r * 150, CELL_H = 135;
+const WIN = { x: 98, y: 198, w: 454, h: 454 }; // 櫥窗開口（面板座標）
+const CAV_D = 0.8; // 櫥窗深度
 
 function faceToLocal(px, py) {
   return new THREE.Vector3((px / FACE_W - 0.5) * M_W, M_BASE + (1 - py / FACE_H) * M_H, 0);
@@ -109,29 +111,12 @@ function drawMachineFace(ctx) {
   TIERS.forEach((t, r) => {
     const y = ROW_Y(r);
     // 左側分區標籤
-    if (r === 0) {
-      const g = ctx.createLinearGradient(52, y, 92, y + CELL_H);
-      g.addColorStop(0, '#8a6a2a'); g.addColorStop(0.45, '#f6dc8d'); g.addColorStop(0.55, '#fff6cf'); g.addColorStop(1, '#c9a24a');
-      ctx.fillStyle = g;
-    } else {
-      ctx.fillStyle = '#0f0d09';
-    }
+    ctx.fillStyle = '#0f0d09';
     ctx.beginPath(); ctx.roundRect(52, y, 38, CELL_H, 8); ctx.fill();
     goldStroke(ctx, 52, y, 38, CELL_H, 8, 2);
     ctx.font = `800 22px ${SANS}`;
-    ctx.fillStyle = r === 0 ? '#2a1d06' : '#f6dc8d';
+    ctx.fillStyle = '#f6dc8d';
     [...t.name].forEach((ch, i) => ctx.fillText(ch, 71, y + 36 + i * 32));
-    // 盒子凹槽（3D 盒子放在上面）
-    for (let c = 0; c < 3; c++) {
-      ctx.fillStyle = '#000';
-      ctx.fillRect(CELL_X(c) - 4, y - 4, CELL_W + 8, CELL_H + 8);
-    }
-    if (r < 2) {
-      const g = ctx.createLinearGradient(100, 0, 550, 0);
-      g.addColorStop(0, '#8a6a2a'); g.addColorStop(0.5, '#fff3c4'); g.addColorStop(1, '#8a6a2a');
-      ctx.fillStyle = g;
-      ctx.fillRect(100, y + CELL_H + 6, 450, 3);
-    }
   });
 
   // 價格
@@ -181,23 +166,90 @@ function drawMachineFace(ctx) {
   ctx.fillStyle = '#c9a24a';
   ctx.fillText('取物口', 309, 1002);
   ctx.letterSpacing = '0px';
+
+  // 挖出櫥窗：這塊變透明，看得到後面真的凹進去的層架
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath(); ctx.roundRect(WIN.x, WIN.y, WIN.w, WIN.h, 10); ctx.fill();
+  ctx.restore();
+  goldStroke(ctx, WIN.x - 3, WIN.y - 3, WIN.w + 6, WIN.h + 6, 12, 5);
 }
 
-function questionTexture() {
-  return canvasTexture(256, 256, (ctx, w, h) => {
+function boxFrontTexture(tier) {
+  return canvasTexture(256, 224, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#2c2821'); g.addColorStop(0.55, '#0a0908'); g.addColorStop(1, '#1f1b15');
+    g.addColorStop(0, '#2e2921'); g.addColorStop(0.5, '#0c0b09'); g.addColorStop(1, '#1d1914');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(201,162,74,0.55)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(22, 22, w - 44, h - 44);
-    ctx.font = `900 150px ${SERIF}`;
+    goldStroke(ctx, 10, 10, w - 20, h - 20, 6, 4);
+    // 緞帶（直的一條）
+    ctx.fillStyle = tier.color;
+    ctx.fillRect(w / 2 - 14, 0, 28, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(w / 2 + 8, 0, 6, h);
+    // 問號貼紙
+    ctx.fillStyle = '#0d0b08';
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, 62, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = tier.color;
+    ctx.stroke();
+    ctx.font = `900 96px ${SERIF}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = goldGradient(ctx, 60, 200);
-    ctx.fillText('?', w / 2, h / 2 + 8);
+    ctx.fillStyle = goldGradient(ctx, h / 2 - 45, h / 2 + 45);
+    ctx.fillText('?', w / 2, h / 2 + 6);
+    ctx.font = `700 15px ${SANS}`;
+    ctx.letterSpacing = '4px';
+    ctx.fillStyle = '#c9a24a';
+    ctx.fillText('MYSTERY', w / 2, h - 26);
+    ctx.letterSpacing = '0px';
   });
+}
+
+function boxSideTexture(tier) {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#100e0b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = tier.color;
+    ctx.fillRect(w / 2 - 10, 0, 20, h);
+    goldStroke(ctx, 4, 4, w - 8, h - 8, 4, 3);
+  });
+}
+
+function boxTopTexture(tier) {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#14110d';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = tier.color;
+    ctx.fillRect(w / 2 - 10, 0, 20, h);
+    ctx.fillRect(0, h / 2 - 10, w, 20);
+    goldStroke(ctx, 4, 4, w - 8, h - 8, 4, 3);
+  });
+}
+
+function makeBlindBox(tier) {
+  const front = new THREE.MeshStandardMaterial({ map: boxFrontTexture(tier), roughness: 0.35, metalness: 0.25, emissive: 0xffe3a0, emissiveIntensity: 0 });
+  front.emissiveMap = front.map;
+  const sideTex = boxSideTexture(tier);
+  const side = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.4, metalness: 0.2, emissive: 0xffe3a0, emissiveMap: sideTex, emissiveIntensity: 0 });
+  const topTex = boxTopTexture(tier);
+  const top = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4, metalness: 0.2, emissive: 0xffe3a0, emissiveMap: topTex, emissiveIntensity: 0 });
+  // BoxGeometry 面的順序：+x, -x, +y, -y, +z, -z
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.4), [side, side, top, side, front, side]);
+  body.position.y = 0.19;
+  body.castShadow = true;
+  g.add(body);
+  // 頂上的蝴蝶結
+  const bowMat = new THREE.MeshStandardMaterial({ color: tier.color, roughness: 0.35, metalness: 0.5, emissive: tier.color, emissiveIntensity: 0.1 });
+  for (const sgn of [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 8, 16), bowMat);
+    loop.position.set(sgn * 0.045, 0.395, 0);
+    loop.rotation.set(0, sgn * 0.5, Math.PI / 2);
+    g.add(loop);
+  }
+  g.userData.mats = [front, side, top];
+  return g;
 }
 
 function buttonTexture(ch, gold) {
@@ -218,96 +270,271 @@ function buttonTexture(ch, gold) {
   });
 }
 
+function glassStreakTexture() {
+  return canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const streak = (x, width, alpha) => {
+      const g = ctx.createLinearGradient(x, 0, x + width, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(-0.5);
+      ctx.translate(-w / 2, -h / 2);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, -h, width, h * 3);
+      ctx.restore();
+    };
+    streak(20, 60, 0.16);
+    streak(95, 18, 0.12);
+    streak(180, 40, 0.07);
+  });
+}
+
 export function buildMysteryMachine() {
   const g = new THREE.Group();
+  const F = M_D / 2; // 正面所在的 z
   const black = new THREE.MeshStandardMaterial({ color: 0x0d0b08, roughness: 0.25, metalness: 0.4 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(M_W, M_H, M_D), black);
-  body.position.y = M_BASE + M_H / 2;
-  body.castShadow = body.receiveShadow = true;
-  g.add(body);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(M_W + 0.16, M_BASE, M_D + 0.16), GOLD);
-  plinth.position.y = M_BASE / 2;
-  plinth.castShadow = true;
-  g.add(plinth);
-  const crown = new THREE.Mesh(new THREE.BoxGeometry(M_W + 0.16, 0.12, M_D + 0.16), GOLD);
-  crown.position.y = M_BASE + M_H + 0.06;
-  g.add(crown);
-  // 正面四邊金框
-  const zF = M_D / 2 + 0.03;
-  for (const [w, h, x, y] of [
-    [M_W + 0.1, 0.07, 0, M_BASE + M_H], [M_W + 0.1, 0.07, 0, M_BASE],
-    [0.07, M_H, -M_W / 2, M_BASE + M_H / 2], [0.07, M_H, M_W / 2, M_BASE + M_H / 2],
-  ]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), GOLD);
-    bar.position.set(x, y, zF);
-    g.add(bar);
+  const inner = new THREE.MeshStandardMaterial({ color: 0x1a150e, roughness: 0.55, metalness: 0.3 });
+  const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); return mesh; };
+
+  // 櫥窗在機身上的位置
+  const wl = faceToLocal(WIN.x, WIN.y + WIN.h), wr = faceToLocal(WIN.x + WIN.w, WIN.y);
+  const win = { x1: wl.x, x2: wr.x, y1: wl.y, y2: wr.y };
+  const top = M_BASE + M_H;
+
+  // 機身後半段（實心）＋前半段四塊圍出凹槽
+  add(new THREE.Mesh(new THREE.BoxGeometry(M_W, M_H, M_D - CAV_D), black), 0, M_BASE + M_H / 2, -F + (M_D - CAV_D) / 2);
+  const zc = F - CAV_D / 2;
+  add(new THREE.Mesh(new THREE.BoxGeometry(M_W, top - win.y2, CAV_D), inner), 0, (top + win.y2) / 2, zc);
+  add(new THREE.Mesh(new THREE.BoxGeometry(M_W, win.y1 - M_BASE, CAV_D), inner), 0, (win.y1 + M_BASE) / 2, zc);
+  add(new THREE.Mesh(new THREE.BoxGeometry(win.x1 + M_W / 2, win.y2 - win.y1, CAV_D), inner), (win.x1 - M_W / 2) / 2, (win.y1 + win.y2) / 2, zc);
+  add(new THREE.Mesh(new THREE.BoxGeometry(M_W / 2 - win.x2, win.y2 - win.y1, CAV_D), inner), (win.x2 + M_W / 2) / 2, (win.y1 + win.y2) / 2, zc);
+
+  // 櫥窗內：絨布背板
+  const backTex = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#120d08'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(201,162,74,0.12)'; ctx.lineWidth = 2;
+    for (let i = -h; i < w; i += 32) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + h, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(i + h, 0); ctx.lineTo(i, h); ctx.stroke();
+    }
+  });
+  backTex.wrapS = backTex.wrapT = THREE.RepeatWrapping;
+  backTex.repeat.set(3, 3);
+  add(new THREE.Mesh(new THREE.PlaneGeometry(win.x2 - win.x1, win.y2 - win.y1), new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.9 })),
+    (win.x1 + win.x2) / 2, (win.y1 + win.y2) / 2, F - CAV_D + 0.002);
+
+  // 三層層架、燈條、盲盒
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x241c10, roughness: 0.5, metalness: 0.4 });
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0xffe2a6 });
+  const cells = [];
+  const ww = win.x2 - win.x1;
+  for (let r = 0; r < 3; r++) {
+    cells[r] = [];
+    const rowTop = faceToLocal(0, ROW_Y(r) - 8).y;
+    const rowBot = faceToLocal(0, ROW_Y(r) + CELL_H + 7).y;
+    const shelf = add(new THREE.Mesh(new THREE.BoxGeometry(ww, 0.035, CAV_D), shelfMat), (win.x1 + win.x2) / 2, rowBot, F - CAV_D / 2);
+    shelf.castShadow = false;
+    const lip = add(new THREE.Mesh(new THREE.BoxGeometry(ww, 0.04, 0.02), GOLD), (win.x1 + win.x2) / 2, rowBot + 0.005, F - 0.02);
+    lip.castShadow = false;
+    const led = add(new THREE.Mesh(new THREE.BoxGeometry(ww - 0.04, 0.015, 0.015), ledMat), (win.x1 + win.x2) / 2, rowTop - 0.01, F - 0.06);
+    led.castShadow = false;
+    for (let c = 0; c < 3; c++) {
+      const bx = makeBlindBox(TIERS[r]);
+      const p = faceToLocal(CELL_X(c) + CELL_W / 2, 0);
+      bx.position.set(p.x, rowBot + 0.018, F - CAV_D / 2 + 0.06);
+      bx.rotation.y = (Math.random() - 0.5) * 0.25;
+      bx.userData.home = bx.position.clone();
+      bx.userData.homeRot = bx.rotation.y;
+      bx.userData.state = 'idle';
+      g.add(bx);
+      cells[r][c] = bx;
+    }
   }
-  // 面板
+  const spot = new THREE.PointLight(0xffe7b0, 0, 1.1, 1.5);
+  g.add(spot);
+  const cavLight = new THREE.PointLight(0xffd9a0, 4, 3.2, 1.6);
+  cavLight.position.set(0, (win.y1 + win.y2) / 2 + 0.3, F - 0.15);
+  g.add(cavLight);
+
+  // 玻璃：淡淡的反光
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(ww, win.y2 - win.y1),
+    new THREE.MeshBasicMaterial({ map: glassStreakTexture(), transparent: true, opacity: 1, depthWrite: false, color: 0xddeeff }),
+  );
+  glass.position.set((win.x1 + win.x2) / 2, (win.y1 + win.y2) / 2, F - 0.004);
+  glass.renderOrder = 2;
+  g.add(glass);
+
+  // 正面面板（櫥窗部分是透明的）
   const faceTex = canvasTexture(FACE_W, FACE_H, drawMachineFace);
   const face = new THREE.Mesh(
     new THREE.PlaneGeometry(M_W, M_H),
-    new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.45, metalness: 0.15, emissive: 0xffffff, emissiveMap: faceTex, emissiveIntensity: 0.18 }),
+    new THREE.MeshStandardMaterial({ map: faceTex, transparent: true, alphaTest: 0.5, roughness: 0.45, metalness: 0.15, emissive: 0xffffff, emissiveMap: faceTex, emissiveIntensity: 0.18 }),
   );
-  face.position.set(0, M_BASE + M_H / 2, M_D / 2 + 0.005);
+  face.position.set(0, M_BASE + M_H / 2, F + 0.003);
   g.add(face);
 
-  // 九個立體盲盒
-  const qTex = questionTexture();
-  const cells = [];
-  const cw = (CELL_W / FACE_W) * M_W, ch = (CELL_H / FACE_H) * M_H;
-  for (let r = 0; r < 3; r++) {
-    cells[r] = [];
-    for (let c = 0; c < 3; c++) {
-      const front = new THREE.MeshStandardMaterial({
-        map: qTex, emissive: 0xf6dc8d, emissiveMap: qTex, emissiveIntensity: 0.12, roughness: 0.3, metalness: 0.3,
-      });
-      const side = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: 0.85, roughness: 0.35, emissive: 0xf6dc8d, emissiveIntensity: 0.0 });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.94, ch * 0.94, 0.28), [side, side, side, side, front, side]);
-      const p = faceToLocal(CELL_X(c) + CELL_W / 2, ROW_Y(r) + CELL_H / 2);
-      mesh.position.set(p.x, p.y, M_D / 2 + 0.14);
-      mesh.castShadow = true;
-      mesh.userData.mats = [front, side];
-      mesh.userData.baseZ = mesh.position.z;
-      g.add(mesh);
-      cells[r][c] = mesh;
-    }
-  }
+  // 外框
+  const plinth = add(new THREE.Mesh(new THREE.BoxGeometry(M_W + 0.16, M_BASE, M_D + 0.16), GOLD), 0, M_BASE / 2, 0);
+  plinth.receiveShadow = false;
+  add(new THREE.Mesh(new THREE.BoxGeometry(M_W + 0.16, 0.12, M_D + 0.16), GOLD), 0, top + 0.06, 0);
+  for (const [w, h, x, y] of [
+    [M_W + 0.1, 0.07, 0, top], [M_W + 0.1, 0.07, 0, M_BASE],
+    [0.07, M_H, -M_W / 2, M_BASE + M_H / 2], [0.07, M_H, M_W / 2, M_BASE + M_H / 2],
+  ]) add(new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), GOLD), x, y, F + 0.03);
 
-  // 高、中、低 按鈕
-  TIERS.forEach((t, i) => {
-    const capTex = buttonTexture(t.short, i === 0);
-    const btn = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.19, 0.1, 32),
-      [GOLD, new THREE.MeshStandardMaterial({ map: capTex, roughness: 0.3, metalness: 0.4 }), GOLD],
-    );
-    btn.rotation.x = Math.PI / 2;
+  // 高、中、低 按鈕（可以點）
+  const buttons = TIERS.map((t, i) => {
+    const btn = new THREE.Group();
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.1, 32), GOLD);
+    cap.rotation.x = Math.PI / 2;
+    cap.castShadow = true;
+    btn.add(cap);
+    // 字貼在按鈕正面（圓柱頂面的貼圖方向不好控制，所以另外貼一片）
+    const faceMat = new THREE.MeshStandardMaterial({ map: buttonTexture(t.short, false), roughness: 0.3, metalness: 0.4, emissive: 0xf6dc8d, emissiveIntensity: 0 });
+    const decal = new THREE.Mesh(new THREE.CircleGeometry(0.155, 32), faceMat);
+    decal.position.z = 0.051;
+    btn.add(decal);
+    btn.userData.faceMat = faceMat;
     const p = faceToLocal(200 + i * 100, 922);
-    btn.position.set(p.x, p.y, M_D / 2 + 0.05);
-    btn.castShadow = true;
+    btn.position.set(p.x, p.y, F + 0.05);
+    cap.userData.tier = t.id;
+    decal.userData.tier = t.id;
+    btn.userData.tier = t.id;
+    btn.userData.baseZ = btn.position.z;
     g.add(btn);
+    return btn;
   });
+  // 投幣口（可以點）
+  const sp = faceToLocal(488, 828);
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.04), new THREE.MeshBasicMaterial({ visible: false }));
+  slot.position.set(sp.x, sp.y, F + 0.03);
+  slot.userData.slot = true;
+  g.add(slot);
+  // 取物口裡掉下來的盒子
+  const tp = faceToLocal(300, 1001);
+  const trayBox = makeBlindBox(TIERS[0]);
+  trayBox.scale.setScalar(0.55);
+  trayBox.position.set(tp.x, tp.y - 0.1, F + 0.08);
+  trayBox.visible = false;
+  g.add(trayBox);
+  const trayLight = new THREE.PointLight(0xffd88a, 0, 1.6);
+  trayLight.position.set(tp.x, tp.y + 0.1, F + 0.4);
+  g.add(trayLight);
 
   const tag = label('🎁 神秘盲盒', { color: '#f6dc8d', bg: 'rgba(13,11,8,0.85)' });
-  tag.position.set(0, M_BASE + M_H + 0.7, 0);
+  tag.position.set(0, top + 0.7, 0);
   g.add(tag);
-  const glow = new THREE.PointLight(0xffd88a, 5, 6);
+  const glow = new THREE.PointLight(0xffd88a, 4, 6);
   glow.position.set(0, 3, 2);
   g.add(glow);
-  return { group: g, cells, size: { w: M_W, d: M_D } };
+
+  const machine = {
+    group: g, cells, buttons, clickables: [...buttons.flatMap((b) => b.children), slot], slot, trayBox, trayLight, spot, tag, size: { w: M_W, d: M_D },
+    // 近看機台時，鏡頭要看的範圍（區域座標）
+    view: { top: top + 0.15, bottom: win.y1 - 0.62, width: M_W + 0.35, front: F },
+    picked: null,
+    anims: [],
+  };
+  return machine;
 }
 
-// 盲盒機格子亮燈：highlighted = 被跑馬燈選中的格子
-export function updateMachineCells(cells, highlighted, t, dt) {
+// 取走一個盒子：亮起、轉一圈縮小消失，然後掉到取物口
+export function takeBox(m, row, col, tier) {
+  return new Promise((resolve) => {
+    const bx = m.cells[row][col];
+    bx.userData.state = 'take';
+    bx.userData.t = 0;
+    bx.userData.done = () => {
+      // 換成這次抽中那一區的盒子外觀，從取物口滑出來
+      const tb = makeBlindBox(tier);
+      tb.scale.copy(m.trayBox.scale);
+      tb.position.copy(m.trayBox.position);
+      m.group.remove(m.trayBox);
+      m.trayBox = tb;
+      m.group.add(tb);
+      tb.userData.state = 'tray';
+      tb.userData.t = 0;
+      tb.userData.done = resolve;
+    };
+  });
+}
+
+export function restockBox(m, row, col) {
+  const bx = m.cells[row][col];
+  bx.userData.state = 'restock';
+  bx.userData.t = 0;
+  bx.visible = true;
+  m.trayBox.visible = false;
+}
+
+// 每一格的動畫與燈光：highlighted = 跑馬燈選中的盒子
+export function updateMysteryMachine(m, highlighted, t, dt) {
+  const k = Math.min(1, dt * 14);
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-    const cell = cells[r][c];
-    const [front, side] = cell.userData.mats;
-    const on = cell === highlighted;
-    const want = highlighted ? (on ? 1.6 : 0.03) : 0.12 + 0.18 * Math.max(0, Math.sin(t * 2 - (r * 3 + c) * 0.6));
-    const k = Math.min(1, dt * 20);
-    front.emissiveIntensity += (want - front.emissiveIntensity) * k;
-    side.emissiveIntensity += ((on ? 0.8 : 0) - side.emissiveIntensity) * k;
-    const z = cell.userData.baseZ + (on ? 0.12 : 0);
-    cell.position.z += (z - cell.position.z) * k;
+    const bx = m.cells[r][c];
+    const u = bx.userData;
+    const [front, side, top] = u.mats;
+    const on = bx === highlighted;
+    let glow = highlighted ? (on ? 1.1 : 0) : 0.05 + 0.08 * Math.max(0, Math.sin(t * 2 - (r * 3 + c) * 0.6));
+    if (u.state === 'idle') {
+      const lift = on ? 0.05 : 0;
+      bx.position.y += (u.home.y + lift - bx.position.y) * k;
+      bx.position.z += (u.home.z + (on ? 0.12 : 0) - bx.position.z) * k;
+      bx.rotation.y += ((on ? 0 : u.homeRot) - bx.rotation.y) * k;
+    } else if (u.state === 'take') {
+      u.t += dt;
+      glow = 1.4;
+      const p = Math.min(1, u.t / 0.9);
+      bx.position.y = u.home.y + 0.05 + Math.sin(p * Math.PI) * 0.15;
+      bx.rotation.y = p * Math.PI * 2;
+      bx.scale.setScalar(Math.max(0.001, 1 - p * p));
+      if (p >= 1) {
+        bx.visible = false;
+        u.state = 'gone';
+        u.done?.();
+      }
+    } else if (u.state === 'restock') {
+      u.t += dt;
+      const p = Math.min(1, u.t / 0.45);
+      bx.position.copy(u.home);
+      bx.rotation.y = u.homeRot;
+      bx.scale.setScalar(Math.max(0.001, p < 1 ? 1 - Math.pow(1 - p, 3) : 1));
+      if (p >= 1) u.state = 'idle';
+    }
+    front.emissiveIntensity += (glow - front.emissiveIntensity) * k;
+    side.emissiveIntensity = front.emissiveIntensity * 0.6;
+    top.emissiveIntensity = front.emissiveIntensity * 0.6;
+  }
+  // 跑馬燈的小燈跟著亮起的盒子走
+  if (highlighted) {
+    m.spot.position.set(highlighted.position.x, highlighted.position.y + 0.32, highlighted.position.z + 0.3);
+    m.spot.intensity += (4 - m.spot.intensity) * Math.min(1, dt * 30);
+  } else {
+    m.spot.intensity += (0 - m.spot.intensity) * k;
+  }
+  // 取物口的盒子滑出來
+  const tb = m.trayBox;
+  if (tb.userData.state === 'tray') {
+    tb.visible = true;
+    tb.userData.t += dt;
+    const p = Math.min(1, tb.userData.t / 0.6);
+    tb.position.y = m.trayLight.position.y - 0.2 + (1 - p) * 0.35;
+    m.trayLight.intensity = 3 * (1 - Math.abs(p - 0.5));
+    if (p >= 1) { tb.userData.state = 'shown'; tb.userData.done?.(); }
+  } else if (tb.userData.state === 'shown') {
+    m.trayLight.intensity += (1.2 - m.trayLight.intensity) * k;
+  } else {
+    m.trayLight.intensity += (0 - m.trayLight.intensity) * k;
+  }
+  // 按鈕：選中的會亮、往內按
+  for (const b of m.buttons) {
+    const on = b.userData.tier === m.picked;
+    b.userData.faceMat.emissiveIntensity += ((on ? 0.6 : 0) - b.userData.faceMat.emissiveIntensity) * k;
+    b.position.z += (b.userData.baseZ - (on ? 0.035 : 0) - b.position.z) * k;
   }
 }
 

@@ -4,7 +4,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { drawBoard } from './minigames/darts.js';
 import {
-  canvasTexture, label, box, buildMysteryMachine, updateMachineCells,
+  canvasTexture, label, box, buildMysteryMachine, updateMysteryMachine, takeBox, restockBox,
   buildSlotMachine, buildClawMachine, buildMoleMachine, updateMoles, buildHoopsMachine,
 } from './props.js';
 
@@ -99,7 +99,6 @@ function addInteractable(def) {
 // 神秘盲盒機
 const mystery = buildMysteryMachine();
 const machine = mystery.group;
-const machineCells = mystery.cells;
 machine.position.set(-4.3, 0, -5.2);
 scene.add(machine);
 obstacles.push({ minX: -5.7, maxX: -2.9, minZ: -5.9, maxZ: -4.55 });
@@ -218,13 +217,32 @@ scene.add(marker);
 const game = new Game();
 let modalOpen = false;
 let highlighted = null;
+let machineView = false;
 const ui = new UI(game, {
   onHighlight(row, col) {
-    highlighted = row == null ? null : machineCells[row][col];
+    highlighted = row == null ? null : mystery.cells[row][col];
   },
   onModal(open) {
     modalOpen = open;
   },
+  enterMachineView() {
+    machineView = true;
+    // 近看時把其他機台頭上的名牌收起來，不擋畫面
+    scene.traverse((o) => { if (o.isSprite) o.visible = false; });
+    target = null;
+    pendingAction = null;
+    marker.visible = false;
+  },
+  exitMachineView() {
+    machineView = false;
+    scene.traverse((o) => { if (o.isSprite) o.visible = true; });
+    mystery.picked = null;
+  },
+  setPicked(tier) {
+    mystery.picked = tier;
+  },
+  takeBox: (row, col, tier) => takeBox(mystery, row, col, tier),
+  restockBox: (row, col) => restockBox(mystery, row, col),
 });
 
 const R = new THREE.Vector3(1, 0, 0); // 面向右牆
@@ -271,13 +289,21 @@ canvas.addEventListener('pointerdown', (e) => {
   downAt = { x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointerup', (e) => {
-  if (!downAt || modalOpen) return;
+  if (!downAt) return;
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
   downAt = null;
   if (moved > 10) return;
   const rect = canvas.getBoundingClientRect();
   pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
+  // 站在盲盒機前：可以直接按機台上的高中低按鈕和投幣口
+  if (machineView) {
+    const hit = raycaster.intersectObjects(mystery.clickables, false)[0];
+    if (hit?.object.userData.tier) ui.machinePick(hit.object.userData.tier);
+    else if (hit?.object.userData.slot) ui.machineInsert();
+    return;
+  }
+  if (modalOpen) return;
   const hits = raycaster.intersectObjects([...interactables.map((i) => i.root), floor], true);
   for (const h of hits) {
     const def = h.object.userData.interact;
@@ -336,9 +362,25 @@ resize();
 
 const clock = new THREE.Clock();
 const camTarget = new THREE.Vector3();
+const lookWant = new THREE.Vector3();
+const lookNow = new THREE.Vector3(0, 1, 0);
+
+// 站在盲盒機正前方：機台要塞滿畫面上方約七成，下方留給操作按鈕
+function machineCamera(pos, look) {
+  const v = mystery.view;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const regionH = v.top - v.bottom;
+  const dist = Math.max(regionH / (0.66 * 2 * tanV), v.width / (0.96 * 2 * tanV * camera.aspect));
+  const screenH = 2 * dist * tanV;
+  const lookY = v.top + 0.03 * screenH - screenH / 2;
+  const front = machine.localToWorld(new THREE.Vector3(0, lookY, v.front));
+  pos.set(front.x, lookY, front.z + dist);
+  look.copy(front);
+}
 let walkPhase = 0;
 let sinceRender = 1;
 camera.position.copy(player.position).add(CAM_OFFSET);
+lookNow.set(player.position.x, 1, player.position.z - lookAhead);
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -387,7 +429,7 @@ function tick() {
   marker.rotation.z += dt * 2;
 
   // 機台燈光：跑馬燈時亮被選中的格子，平常緩慢呼吸
-  updateMachineCells(machineCells, highlighted, t, dt);
+  updateMysteryMachine(mystery, highlighted, t, dt);
   updateMoles(moleM.moles, t);
   clawM.claw.position.x = Math.sin(t * 0.7) * 0.45;
   clawM.claw.position.z = Math.cos(t * 0.5) * 0.3;
@@ -395,7 +437,7 @@ function tick() {
   npc.rotation.y = Math.atan2(player.position.x - (desk.position.x + npc.position.x), player.position.z - desk.position.z);
 
   // 提示按鈕
-  const near = !modalOpen && !target ? nearest() : null;
+  const near = !modalOpen && !machineView && !target ? nearest() : null;
   if (near !== promptFor) {
     promptFor = near;
     promptBtn.hidden = !near;
@@ -403,13 +445,21 @@ function tick() {
   }
 
   // 鏡頭跟隨
-  camTarget.copy(player.position).add(CAM_OFFSET);
-  camera.position.lerp(camTarget, Math.min(1, dt * 4));
-  camera.lookAt(player.position.x, 1, player.position.z - lookAhead);
+  if (machineView) {
+    machineCamera(camTarget, lookWant);
+  } else {
+    camTarget.copy(player.position).add(CAM_OFFSET);
+    lookWant.set(player.position.x, 1, player.position.z - lookAhead);
+  }
+  const ease = Math.min(1, dt * (machineView ? 3.2 : 4));
+  camera.position.lerp(camTarget, ease);
+  lookNow.lerp(lookWant, ease);
+  camera.lookAt(lookNow);
+  player.visible = !machineView;
 
   // 視窗或小遊戲蓋住畫面時降到每秒約 8 張，省電也讓小遊戲更順
   sinceRender += dt;
-  if (!modalOpen || highlighted || sinceRender > 0.12) {
+  if (!modalOpen || machineView || highlighted || sinceRender > 0.12) {
     renderer.render(scene, camera);
     sinceRender = 0;
   }

@@ -35,10 +35,13 @@ export class UI {
       if (e.target === this.modal && !this.busy) this.close();
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.isOpen() && !this.busy) this.close();
+      if (e.key !== 'Escape' || this.busy) return;
+      if (this.isOpen()) this.close();
+      else if (this.inMachine) this.exitMachine();
     });
 
     game.onChange((s) => {
+      if (this.inMachine) this.renderMachine();
       $('#hud-coins').textContent = s.coins;
       $('#hud-tickets').textContent = s.tickets;
       $('#hud-free').textContent = s.freePulls;
@@ -90,120 +93,122 @@ export class UI {
     setTimeout(() => el.remove(), 2700);
   }
 
-  // ---------- 神秘盲盒機 ----------
+  // ---------- 神秘盲盒機（走到機台前，鏡頭拉近，直接看櫥窗裡的盲盒） ----------
   openGacha() {
+    if (this.inMachine) return;
     const s = this.game.state;
     if (!this.pickTier) {
       const affordable = TIERS.filter((t) => s.coins >= t.cost);
       this.pickTier = (affordable[0] || TIERS[TIERS.length - 1]).id;
     }
-    const body = this.open('', `
-      <div class="mbox">
-        <div class="mb-head">
-          <div class="mb-title">神秘盲盒</div>
-          <div class="mb-sub">MYSTERY BOX ・ 投幣越高　獎品越好</div>
+    this.inMachine = true;
+    this.hooks.enterMachineView?.();
+    this.hooks.onModal?.(true);
+    const host = $('#machine-ui');
+    host.hidden = false;
+    host.innerHTML = `
+      <div class="mu-bar">
+        <div class="mu-free"></div>
+        <div class="mu-tiers">
+          ${TIERS.map((t) => `<button class="mu-tier" data-tier="${t.id}"><b>${t.short}</b><small>${t.cost} 代幣</small></button>`).join('')}
         </div>
-        <div class="mb-grid">
-          ${TIERS.map((t, i) => `
-            ${i ? '<div class="mb-div"></div>' : ''}
-            <div class="mb-row" data-tier="${t.id}">
-              <div class="mb-tag">${[...t.name].map((c) => `<span>${c}</span>`).join('')}</div>
-              ${[0, 1, 2].map((c) => `<div class="mb-cell" data-row="${t.row}" data-col="${c}"><span>?</span></div>`).join('')}
-            </div>`).join('')}
+        <div class="mu-actions">
+          <button class="mu-exit">離開</button>
+          <button class="mu-insert"><span class="slot-bar"></span><span class="mu-insert-text"></span></button>
         </div>
-        <div class="mb-prices">
-          ${TIERS.map((t) => `<div class="mb-price" data-tier="${t.id}"><small>${t.name}</small><b>${t.cost} 代幣</b></div>`).join('')}
-        </div>
-        <div class="mb-info">
-          <div class="mb-rules">
-            <b>遊戲規則</b>
-            <p>先選高、中、低，再按投幣口</p>
-            <p>每格盲盒內容隨機，抽到什麼全憑運氣</p>
-          </div>
-          <button class="mb-slot"><span class="slot-bar"></span><span class="slot-label">投幣口</span><small class="slot-cost"></small></button>
-        </div>
-        <div class="mb-btns">
-          ${TIERS.map((t) => `<button class="mb-pick" data-tier="${t.id}">${t.short}</button>`).join('')}
-        </div>
-        <div class="mb-free"></div>
-        <div class="mb-tray"><span class="tray-label">取　物　口</span></div>
-      </div>`, 'gold');
-    body.querySelectorAll('.mb-pick, .mb-price').forEach((b) => b.addEventListener('click', () => {
-      if (this.busy) return;
-      this.pickTier = b.dataset.tier;
-      this.renderGacha(body);
-    }));
-    $('.mb-slot', body).addEventListener('click', () => this.doPull(body, this.pickTier));
-    this.renderGacha(body);
+        <p class="mu-hint">先選高、中、低再投幣。也可以直接點機台上的按鈕和投幣口</p>
+      </div>`;
+    host.querySelectorAll('.mu-tier').forEach((b) => b.addEventListener('click', () => this.machinePick(b.dataset.tier)));
+    $('.mu-insert', host).addEventListener('click', () => this.machineInsert());
+    $('.mu-exit', host).addEventListener('click', () => this.exitMachine());
+    this.renderMachine();
   }
 
-  renderGacha(body) {
+  machinePick(tier) {
+    if (!this.inMachine || this.busy) return;
+    this.pickTier = tier;
+    this.renderMachine();
+  }
+
+  machineInsert() {
+    if (!this.inMachine || this.busy) return;
+    if (!this.game.canPull(this.pickTier)) {
+      this.toast('代幣不夠：去玩小遊戲賺票券，再到服務台換代幣');
+      return;
+    }
+    this.doPull(this.pickTier);
+  }
+
+  exitMachine() {
+    if (!this.inMachine || this.busy) return;
+    this.inMachine = false;
+    const host = $('#machine-ui');
+    host.hidden = true;
+    host.innerHTML = '';
+    this.hooks.onHighlight?.(null, null);
+    this.hooks.exitMachineView?.();
+    this.hooks.onModal?.(false);
+  }
+
+  renderMachine() {
+    const host = $('#machine-ui');
+    if (!this.inMachine) return;
     const s = this.game.state;
     const tier = this.game.tier(this.pickTier);
-    body.querySelectorAll('.mb-pick, .mb-price, .mb-row').forEach((el) =>
-      el.classList.toggle('on', el.dataset.tier === tier.id));
-    const slot = $('.mb-slot', body);
+    this.hooks.setPicked?.(tier.id);
+    host.querySelectorAll('.mu-tier').forEach((b) => {
+      b.classList.toggle('on', b.dataset.tier === tier.id);
+      b.disabled = this.busy;
+    });
     const enough = s.coins >= tier.cost;
-    slot.disabled = this.busy || !enough;
-    $('.slot-cost', body).textContent = enough
-      ? `投入 ${tier.cost} 代幣（有 ${s.coins}）`
-      : `代幣不足（有 ${s.coins}）`;
-    const free = $('.mb-free', body);
+    const ins = $('.mu-insert', host);
+    ins.disabled = this.busy;
+    ins.classList.toggle('short', !enough);
+    $('.mu-insert-text', host).textContent = this.busy
+      ? '抽獎中…'
+      : enough ? `投入 ${tier.cost} 代幣（有 ${s.coins}）` : `代幣不足（有 ${s.coins}）`;
+    $('.mu-exit', host).disabled = this.busy;
+    const free = $('.mu-free', host);
     free.innerHTML = s.freePulls > 0
-      ? `<button class="mb-freebtn" ${this.busy ? 'disabled' : ''}>🎉 新手免費抽（剩 ${s.freePulls} 次）<small>九格一起跑</small></button>`
-      : (s.coins < 1 ? '<p class="mb-tip">沒有代幣了：去玩小遊戲賺票券，再到服務台換代幣</p>' : '');
-    $('.mb-freebtn', free)?.addEventListener('click', () => this.doPull(body, 'free'));
+      ? `<button class="mu-freebtn" ${this.busy ? 'disabled' : ''}>🎉 新手免費抽（剩 ${s.freePulls} 次）・九格一起跑</button>`
+      : '';
+    $('.mu-freebtn', free)?.addEventListener('click', () => this.doPull('free'));
   }
 
-  async doPull(body, mode) {
+  async doPull(mode) {
     if (this.busy) return;
     const result = this.game.pull(mode);
     if (!result) return;
-    this.setBusy(true);
-    this.renderGacha(body);
-    const tray = $('.mb-tray', body);
-    tray.classList.remove('got');
-    $('.tray-prize', tray)?.remove();
+    this.busy = true;
+    this.renderMachine();
 
-    const cells = [...body.querySelectorAll('.mb-cell')];
     const order = mode === 'free' ? SNAKE : [0, 1, 2].map((c) => result.row * 3 + c);
     const targetIdx = order.indexOf(result.row * 3 + result.col);
     const loops = mode === 'free' ? 2 : 5;
     const steps = loops * order.length + targetIdx;
-
-    $('.mb-grid', body).classList.toggle('spinning-row', mode !== 'free');
     for (let i = 0; i <= steps; i++) {
       const idx = order[i % order.length];
-      cells.forEach((c, j) => c.classList.toggle('lit', j === idx));
       this.hooks.onHighlight?.(Math.floor(idx / 3), idx % 3);
       const p = i / steps;
       await sleep(55 + 420 * p * p * p);
     }
-    const chosen = cells[result.row * 3 + result.col];
-    chosen.classList.add('chosen');
-    await sleep(600);
-    chosen.classList.add('opened');
-    tray.classList.add('got');
     await sleep(700);
-    await this.reveal(body, result);
-    const prize = document.createElement('span');
-    prize.className = 'tray-prize';
-    prize.textContent = `上一個：${result.item.icon} ${result.item.name}`;
-    tray.appendChild(prize);
-    cells.forEach((c) => c.classList.remove('lit', 'chosen', 'opened'));
-    $('.mb-grid', body).classList.remove('spinning-row');
     this.hooks.onHighlight?.(null, null);
-    this.setBusy(false);
-    this.renderGacha(body);
+    await this.hooks.takeBox?.(result.row, result.col, result.tier);
+    await sleep(300);
+    await this.reveal($('#machine-ui'), result);
+    this.hooks.restockBox?.(result.row, result.col);
+    this.busy = false;
+    this.renderMachine();
   }
 
-  reveal(body, { item, tier, isNew }) {
+  reveal(host, { item, tier, isNew }) {
     return new Promise((resolve) => {
       const r = RARITY[item.rarity];
       const ov = document.createElement('div');
-      ov.className = 'reveal';
+      ov.className = 'reveal mu-reveal';
       ov.innerHTML = '<div class="reveal-box shake">🎁</div>';
-      this.panel.appendChild(ov);
+      host.appendChild(ov);
       setTimeout(() => {
         ov.innerHTML = `
           <div class="card rarity-${item.rarity}" style="--rar:${r.color}">
