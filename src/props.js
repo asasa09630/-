@@ -576,7 +576,7 @@ export function buildSlotMachine() {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff2a2a, roughness: 0.3 }));
   knob.position.set(0.82, 1.98, 0);
   g.add(knob);
-  const tag = label('🎰 目押老虎機');
+  const tag = label('🎰 拉霸目押機');
   tag.position.set(0, 2.9, 0);
   g.add(tag);
   return g;
@@ -602,14 +602,22 @@ export function buildClawMachine() {
   const roof = box(1.6, 0.4, 1.4, pink, { emissive: pink, emissiveIntensity: 0.25 });
   roof.position.y = 2.85;
   g.add(roof);
-  // 機台裡的兌換券
+  // 機台裡的兌換券：一捲一捲的票卷，側躺著，旁邊拖出一小段票
+  const coreMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.6 });
   for (let i = 0; i < 14; i++) {
     const v = CLAW.vouchers[i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0];
-    const t = box(0.26, 0.04, 0.16, new THREE.Color(v.color).getHex(), { emissive: new THREE.Color(v.color), emissiveIntensity: 0.2 });
-    t.position.set(-0.45 + Math.random() * 1.05, 1.19 + (i > 8 ? 0.05 : 0), -0.5 + Math.random() * 1.0);
-    t.rotation.y = Math.random() * Math.PI;
-    t.castShadow = false;
-    g.add(t);
+    const col = new THREE.Color(v.color);
+    const roll = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.12, 20), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.2, roughness: 0.5 }));
+    body.rotation.z = Math.PI / 2;
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.125, 12), coreMat);
+    hole.rotation.z = Math.PI / 2;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.005, 0.16), body.material);
+    strip.position.set(0, -0.07, 0.1);
+    roll.add(body, hole, strip);
+    roll.position.set(-0.45 + Math.random() * 1.05, 1.24 + (i > 8 ? 0.1 : 0), -0.5 + Math.random() * 1.0);
+    roll.rotation.y = Math.random() * Math.PI;
+    g.add(roll);
   }
   // 爪子
   const claw = new THREE.Group();
@@ -631,7 +639,7 @@ export function buildClawMachine() {
   const chute = box(0.45, 0.35, 0.05, 0x1a0a14);
   chute.position.set(-0.45, 0.55, 0.71);
   g.add(chute);
-  const tag = label('🧸 夾娃娃機');
+  const tag = label('🎟️ 夾票機');
   tag.position.set(0, 3.5, 0);
   g.add(tag);
   return { group: g, claw };
@@ -800,68 +808,76 @@ export function buildDumplingTable() {
   return { group: g };
 }
 
-// 彈珠台：斜躺的台面加直立背板，正面朝 +z
-export function buildPinballMachine() {
+// 夜市彈珠台：直立的木框台子，綠色台面上有 5×5 號碼洞和釘子，右下角是發射桿，正面朝 +z
+export function buildPachinkoMachine() {
   const g = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.set(0, 0.95, 0.05);
-  body.rotation.x = 0.12;
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a4f22, roughness: 0.55 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 0.4), woodMat);
+  body.position.set(0, 1.35, 0);
+  body.castShadow = true;
   g.add(body);
-  const cab = box(0.85, 0.25, 1.35, 0x2b1a5c, { emissive: 0x2b1a5c, emissiveIntensity: 0.2 });
-  body.add(cab);
-  const field = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.25), new THREE.MeshStandardMaterial({
-    roughness: 0.4,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.35,
-    emissiveMap: canvasTexture(240, 400, (ctx, w, h) => {
-      const gr = ctx.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, '#1b1446'); gr.addColorStop(1, '#0b0a24');
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#5ad1ff'; ctx.lineWidth = 5;
-      ctx.strokeRect(10, 10, w - 20, h - 20);
-      ctx.fillStyle = '#ff5ea8';
-      for (const [x, y] of [[80, 120], [160, 120], [120, 175]]) { ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill(); }
-      ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 10; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(70, 340); ctx.lineTo(110, 360); ctx.moveTo(170, 340); ctx.lineTo(130, 360); ctx.stroke();
+  const legs = box(0.8, 0.62, 0.36, 0x5a3215);
+  legs.position.set(0, 0.31, 0);
+  g.add(legs);
+  // 台面貼圖：跟遊戲裡同一個樣子
+  const faceTex = canvasTexture(300, 440, (ctx, w, h) => {
+    const gr = ctx.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#1d6b4a'); gr.addColorStop(1, '#0f3b2a');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(w - 60, 70, 46, -Math.PI / 2, 0); ctx.lineTo(w - 14, h - 10); ctx.stroke();
+    ctx.fillStyle = '#d6dbe3';
+    for (let y = 60; y < h - 30; y += 22) for (let x = 20 + (y % 44 ? 11 : 0); x < w - 50; x += 22) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+      const x = 34 + c * 47, y = 110 + r * 62;
+      const on = (r * 7 + c * 3) % 5 === 0;
+      ctx.fillStyle = on ? '#ffd36b' : '#081c14';
+      ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = on ? '#5a2a00' : '#e8f5ee';
+      ctx.font = `800 14px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(r * 5 + c + 1), x, y + 1);
+    }
+  });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 1.15), new THREE.MeshStandardMaterial({ map: faceTex, emissive: 0xffffff, emissiveMap: faceTex, emissiveIntensity: 0.35, roughness: 0.4 }));
+  face.position.set(0, 1.38, 0.202);
+  g.add(face);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.17), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, roughness: 0.05, depthWrite: false }));
+  glass.position.set(0, 1.38, 0.215);
+  g.add(glass);
+  // 發射桿
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xd6dbe3, metalness: 0.9, roughness: 0.2 }));
+  rod.rotation.x = Math.PI / 2;
+  rod.position.set(0.34, 0.72, 0.28);
+  g.add(rod);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 12), new THREE.MeshStandardMaterial({ color: 0xb0101e, roughness: 0.3 }));
+  knob.position.set(0.34, 0.72, 0.37);
+  g.add(knob);
+  // 出珠盤
+  const tray = box(0.6, 0.06, 0.18, 0xc9a24a, { metalness: 0.7, roughness: 0.3 });
+  tray.position.set(-0.08, 0.66, 0.28);
+  g.add(tray);
+  // 頂部燈泡招牌
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.32), new THREE.MeshBasicMaterial({
+    map: canvasTexture(380, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#b0101e'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffd36b'; ctx.font = `900 58px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('夜市彈珠台', w / 2, h / 2 + 3);
     }),
   }));
-  field.material.map = field.material.emissiveMap;
-  field.rotation.x = -Math.PI / 2;
-  field.position.y = 0.13;
-  body.add(field);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 1.3), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, roughness: 0.05, depthWrite: false }));
-  glass.rotation.x = -Math.PI / 2;
-  glass.position.y = 0.16;
-  body.add(glass);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.9, roughness: 0.2 }));
-  ball.position.set(0.1, 0.16, 0.1);
-  body.add(ball);
-  for (const [x, z] of [[-0.35, -0.55], [0.35, -0.55], [-0.35, 0.6], [0.35, 0.6]]) {
-    const leg = box(0.06, 0.95, 0.06, 0x888888, { metalness: 0.8, roughness: 0.3 });
-    leg.position.set(x, 0.47, z);
-    g.add(leg);
+  sign.position.set(0, 2.27, 0.05);
+  g.add(sign);
+  const bulbs = [];
+  for (let i = 0; i < 10; i++) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffd36b, emissiveIntensity: 1 }));
+    bulb.position.set(-0.43 + i * 0.096, 2.46, 0.06);
+    g.add(bulb);
+    bulbs.push(bulb);
   }
-  // 背板
-  const back = box(0.85, 0.75, 0.16, 0x2b1a5c);
-  back.position.set(0, 1.55, -0.62);
-  g.add(back);
-  const backFace = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.62), new THREE.MeshBasicMaterial({
-    map: canvasTexture(300, 250, (ctx, w, h) => {
-      const gr = ctx.createLinearGradient(0, 0, w, h);
-      gr.addColorStop(0, '#ff5ea8'); gr.addColorStop(1, '#6a4cff');
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#fff'; ctx.font = `900 74px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('彈珠台', w / 2, 100);
-      ctx.fillStyle = '#ffd36b'; ctx.font = `800 40px ${SANS}`;
-      ctx.fillText('PINBALL', w / 2, 180);
-    }),
-  }));
-  backFace.position.set(0, 1.55, -0.535);
-  g.add(backFace);
-  const tag = label('🪩 彈珠台');
-  tag.position.set(0, 2.55, 0);
+  const tag = label('🎱 夜市彈珠台');
+  tag.position.set(0, 2.85, 0);
   g.add(tag);
-  return { group: g, backFace };
+  return { group: g, bulbs };
 }
 
 // 推幣機：玻璃櫃裡有兩層台面和來回推的推板，正面朝 +z

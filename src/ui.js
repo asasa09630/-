@@ -1,4 +1,4 @@
-// 所有 HTML 介面：HUD、盲盒機、小遊戲、夾娃娃機、服務台、任務、圖鑑、機率公開。
+// 所有 HTML 介面：HUD、盲盒機、小遊戲、夾票機、服務台、任務、圖鑑、機率公開。
 import {
   ECONOMY, TIERS, ITEMS, ITEM_BY_ID, RARITY, RARITY_ORDER, FREE_PULL_ROW_WEIGHTS,
   MINIGAMES, CLAW, SLOT_PAYOUT,
@@ -8,10 +8,10 @@ import { playMole } from './minigames/mole.js';
 import { playHoops } from './minigames/hoops.js';
 import { playSlots } from './minigames/slots.js';
 import { playDumpling } from './minigames/dumpling.js';
-import { playPinball } from './minigames/pinball.js';
-import { playCoinPusher } from './minigames/coinpusher.js';
+import { playPachinko, BETS, BALLS, LIT_PRIZE, LINE_PRIZE } from './minigames/pachinko.js';
+import { playCoinPusher, ZONES as PUSHER_ZONES } from './minigames/coinpusher.js';
 import { playBowling } from './minigames/bowling.js';
-import { createClaw } from './minigames/claw.js';
+import { createClaw, STEER_TIME } from './minigames/claw.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,7 +19,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 const PLAY = {
   darts: playDarts, mole: playMole, hoops: playHoops, slots: playSlots,
-  dumpling: playDumpling, pinball: playPinball, pusher: playCoinPusher, bowling: playBowling,
+  dumpling: playDumpling, pachinko: playPachinko, pusher: playCoinPusher, bowling: playBowling,
 };
 
 // 免費抽時九格跑馬燈的行進順序（蛇形）
@@ -235,21 +235,29 @@ export class UI {
   openMini(id) {
     const def = MINIGAMES[id];
     const best = this.game.state.stats.best[id] || 0;
-    const unit = id === 'slots' ? '張' : '分';
+    const unit = def.payout || id === 'slots' ? '張' : '分';
     const body = this.open(`${def.icon} ${def.name}`, `
-      <p class="hint">${def.desc}${id === 'slots' ? '' : `每 ${def.pointsPerTicket} 分換 1 張票券。`}最高紀錄：${best} ${unit}</p>
+      <p class="hint">${def.desc}${id === 'slots' || def.payout ? '' : `每 ${def.pointsPerTicket} 分換 1 張票券。`}${def.payout ? '單局最多贏' : '最高紀錄'}：${best} ${unit}</p>
       <div class="mg-wrap"></div>
-      <div class="mg-start"><button class="btn primary start">開始</button></div>`);
+      <div class="mg-start"><button class="btn primary start">${def.cost ? `投 ${def.cost} 張票券開始` : '開始'}</button></div>`);
+    if (def.cost && this.game.state.tickets < def.cost) {
+      $('.start', body).disabled = true;
+      $('.start', body).textContent = `票券不足（要 ${def.cost} 張）`;
+    }
     $('.start', body).addEventListener('click', async () => {
+      if (def.cost && !this.game.startPaidMini(id)) return;
       $('.mg-start', body).remove();
       this.setBusy(true);
-      const score = await PLAY[id]($('.mg-wrap', body));
+      const score = await PLAY[id]($('.mg-wrap', body), {
+        pay: (n) => this.game.spendTickets(n),
+        tickets: () => this.game.state.tickets,
+      });
       const { tickets, isBest } = this.game.finishMini(id, score);
       this.setBusy(false);
       const done = document.createElement('div');
       done.className = 'mg-result';
       done.innerHTML = `
-        <div class="big">${id === 'slots' ? (score ? '中獎！' : '沒對上…') : `${score} 分`}${isBest && score > 0 ? '　🏅 新紀錄！' : ''}</div>
+        <div class="big">${id === 'slots' || def.payout ? (score ? '中獎！' : '沒對上…') : `${score} 分`}${isBest && score > 0 ? '　🏅 新紀錄！' : ''}</div>
         <div>獲得 🎟️ ${tickets} 張票券</div>
         <div class="row center"><button class="btn primary again">再玩一次</button><button class="btn ghost leave">離開</button></div>`;
       body.appendChild(done);
@@ -259,15 +267,20 @@ export class UI {
     });
   }
 
-  // ---------- 夾娃娃機 ----------
+  // ---------- 夾票機 ----------
   openClaw() {
-    const body = this.open('🧸 夾娃娃機', `
-      <p class="hint">每次 ${CLAW.costTickets} 張票券。夾到的是代幣兌換券，拿去服務台換代幣。對得越準越不容易掉，面額越大越滑。</p>
+    const body = this.open('🎟️ 夾票機', `
+      <p class="hint">每次 ${CLAW.costTickets} 張票券。按住 ◀ ▶ 移動爪子，對準票卷再按「下爪」，${STEER_TIME} 秒內沒按會自動下爪。夾到的票卷拿去服務台換代幣。對得越準越不容易掉，面額越大越滑。</p>
       <div class="mg-wrap"></div>
-      <div class="row center"><button class="btn primary act"></button></div>
+      <div class="row center claw-ctrl">
+        <button class="btn steer" data-dir="-1" aria-label="往左">◀</button>
+        <button class="btn primary act"></button>
+        <button class="btn steer" data-dir="1" aria-label="往右">▶</button>
+      </div>
       <p class="wallet center claw-wallet"></p>`);
     const machine = createClaw($('.mg-wrap', body));
     const act = $('.act', body);
+    const steers = [...body.querySelectorAll('.steer')];
     let phase = 'ready';
     const render = () => {
       const s = this.game.state;
@@ -281,27 +294,52 @@ export class UI {
         act.textContent = '夾取中…';
         act.disabled = true;
       }
+      steers.forEach((b) => { b.disabled = phase !== 'moving'; });
       const v = s.vouchers.reduce((a, x) => a + x.coins, 0);
       $('.claw-wallet', body).textContent = `🎟️ ${s.tickets} 張票券・身上的兌換券共 ${v} 幣`;
     };
-    act.addEventListener('click', async () => {
+    const drop = async () => {
+      if (phase !== 'moving') return;
+      phase = 'busy';
+      render();
+      const coins = await machine.drop();
+      if (coins) {
+        this.game.winVoucher(coins);
+        this.toast(`夾到 ${coins} 枚代幣兌換券！去服務台兌換`);
+      }
+      phase = 'ready';
+      this.setBusy(false);
+      render();
+    };
+    // 按住方向鍵才會移動，放開就停
+    for (const b of steers) {
+      const dir = Number(b.dataset.dir);
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (phase === 'moving') machine.steer(dir); });
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => machine.steer(0));
+    }
+    const onKey = (e) => {
+      if (!body.isConnected) { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); return; }
+      if (phase !== 'moving') return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        machine.steer(e.type === 'keyup' ? 0 : e.key === 'ArrowLeft' ? -1 : 1);
+      } else if (e.type === 'keydown' && (e.key === ' ' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        drop();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    act.addEventListener('click', () => {
       if (phase === 'ready') {
         if (!this.game.startClaw()) return;
         phase = 'moving';
         this.setBusy(true);
-        machine.start();
-      } else if (phase === 'moving') {
-        phase = 'busy';
+        machine.start(drop);
         render();
-        const coins = await machine.drop();
-        if (coins) {
-          this.game.winVoucher(coins);
-          this.toast(`夾到 ${coins} 枚代幣兌換券！去服務台兌換`);
-        }
-        phase = 'ready';
-        this.setBusy(false);
+      } else if (phase === 'moving') {
+        drop();
       }
-      render();
     });
     render();
   }
@@ -327,7 +365,7 @@ export class UI {
       const max = Math.floor(s.tickets / rate);
       const vTotal = s.vouchers.reduce((a, v) => a + v.coins, 0);
       tb.innerHTML = `
-        <p class="npc">店員：「歡迎！${rate} 張票券換 1 枚代幣，夾娃娃機夾到的兌換券也在這裡換喔。」</p>
+        <p class="npc">店員：「歡迎！${rate} 張票券換 1 枚代幣，夾票機夾到的兌換券也在這裡換喔。」</p>
         ${s.vouchers.length ? `
           <div class="voucher-box">
             <div><b>代幣兌換券 ${s.vouchers.length} 張</b><div class="vlist">${s.vouchers.map((v) => `<span class="vchip">${v.coins}幣</span>`).join('')}</div></div>
@@ -447,11 +485,21 @@ export class UI {
       <table class="odds"><tr><th>停在哪一排</th><th>機率</th></tr>
       ${TIERS.map((t) => `<tr><td style="color:${t.color}">${t.name}</td><td>${pct((FREE_PULL_ROW_WEIGHTS[t.id] / freeTotal) * 100)}</td></tr>`).join('')}
       </table><p class="hint">停在哪一排，就用那一排的獎池開獎。同一排的三個盒子機率完全相同。</p>
-      <h3>夾娃娃機（每次 ${CLAW.costTickets} 張票券）</h3>
+      <h3>夾票機（每次 ${CLAW.costTickets} 張票券）</h3>
       <table class="odds"><tr><th>兌換券</th><th>機台內比例</th><th>正對中心時夾住機率</th></tr>
       ${CLAW.vouchers.map((v) => `<tr><td>${v.coins} 幣</td><td>${pct((v.weight / vTotal) * 100)}</td><td>${pct(v.grip * 100)}</td></tr>`).join('')}
       </table><p class="hint">偏離中心越多，夾住機率越低（最邊緣約剩 4 成）。</p>
-      <h3>目押老虎機（免費）</h3>
+      <h3>夜市彈珠台（投 ${BETS.join('、')} 張票券，就是倍率）</h3>
+      <table class="odds"><tr><th>一局 ${BALLS} 顆的結果</th><th>獎金</th><th>機率（模擬約略值）</th></tr>
+      <tr><td>亮 7 格以下</td><td>0</td><td>約 48%</td></tr>
+      <tr><td>亮 8 格</td><td>${LIT_PRIZE[8]} 倍（回本）</td><td>約 32%</td></tr>
+      <tr><td>亮 9 格</td><td>${LIT_PRIZE[9]} 倍</td><td>約 17%</td></tr>
+      <tr><td>亮 10 格</td><td>${LIT_PRIZE[10]} 倍</td><td>約 3%</td></tr>
+      <tr><td>每連成一條線</td><td>再加 ${LINE_PRIZE} 倍</td><td>約 2%</td></tr>
+      </table><p class="hint">鋼珠落點由發射力道和釘子彈跳決定。用電腦模擬數十萬局：隨便拉的玩家平均拿回約 90%，會分配力道的玩家約 97%。長期玩票券會慢慢變少。</p>
+      <h3>推錢幣（每局 ${MINIGAMES.pusher.cost} 張票券）</h3>
+      <p class="hint">15 枚遊戲幣，前緣分區由左到右 ${PUSHER_ZONES.map((v) => v || '銘謝').join('、')}，金幣再乘 3。模擬結果平均拿回約 8～9 成，桌面隨機鋪幣所以每局起伏很大。</p>
+      <h3>拉霸目押機（免費）</h3>
       <p class="hint">滾輪等速轉動，按下停止就停在當下那格，沒有任何暗中調整。三個 7 得 ${SLOT_PAYOUT.triple7} 張、三個一樣 ${SLOT_PAYOUT.triple} 張、兩個一樣 ${SLOT_PAYOUT.pair} 張。</p>`);
   }
 

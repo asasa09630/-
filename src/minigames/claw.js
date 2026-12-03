@@ -1,4 +1,4 @@
-// 夾娃娃機：爪子左右來回移動，按「下爪」就往下夾。夾到的是代幣兌換券。
+// 夾票機：用左右按鈕移動爪子，按「下爪」就往下夾，15 秒內沒按會自動下爪。夾到的是一捲一捲的代幣兌換票卷。
 // 對得越準越不容易掉；面額越大的券越滑（機率在 config.js 的 CLAW 公開）。
 import { CLAW } from '../config.js';
 import { weightedPick } from '../game.js';
@@ -7,6 +7,8 @@ import { makeCanvas, runLoop, bigText, roundRect } from './common.js';
 const W = 330, H = 400;
 const FLOOR = 352, TOP = 58, CHUTE_X = 38, ITEM_W = 46, ITEM_H = 30;
 const GRAB_RANGE = 24;
+export const STEER_TIME = 15; // 移動爪子的時間上限
+const SPEED = 120;
 
 function newVoucher(x, y) {
   const idx = Number(weightedPick(Object.fromEntries(CLAW.vouchers.map((v, i) => [i, v.weight]))));
@@ -26,27 +28,44 @@ export function createClaw(container) {
   const { canvas, ctx } = makeCanvas(container, W, H);
   const pile = [];
   fillPile(pile);
-  const claw = { x: W / 2, y: TOP, open: 1, item: null, phase: 'idle', t: 0, dir: 1 };
+  const claw = { x: W / 2, y: TOP, open: 1, item: null, phase: 'idle', t: 0, dir: 1, steer: 0, left: 0 };
+  let autoDrop = null;
   let onDone = null;
   let message = '';
 
+  // 一捲票卷：左邊是捲起來的圓，右邊拖出一段票，上面印面額
   function drawVoucher(v, x, y, rot) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    roundRect(ctx, -ITEM_W / 2, -ITEM_H / 2, ITEM_W, ITEM_H, 5);
+    const r = ITEM_H / 2;
+    // 拖出來的票
     ctx.fillStyle = v.color;
+    ctx.beginPath();
+    ctx.moveTo(-8, r - 13);
+    ctx.lineTo(ITEM_W / 2 + 2, r - 11);
+    ctx.lineTo(ITEM_W / 2 + 2, r);
+    ctx.lineTo(-8, r);
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(-ITEM_W / 2 + 10, -ITEM_H / 2 + 3); ctx.lineTo(-ITEM_W / 2 + 10, ITEM_H / 2 - 3); ctx.stroke();
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.moveTo(12, r - 12); ctx.lineTo(12, r); ctx.stroke();
     ctx.setLineDash([]);
+    // 捲起來的部分
+    const cx = -ITEM_W / 2 + r;
+    ctx.fillStyle = v.color;
+    ctx.beginPath(); ctx.arc(cx, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 1.2;
+    for (let k = 1; k <= 3; k++) { ctx.beginPath(); ctx.arc(cx, 0, r * (1 - k * 0.2), 0.3, Math.PI * 1.9); ctx.stroke(); }
+    ctx.fillStyle = '#f5f5f5';
+    ctx.beginPath(); ctx.arc(cx, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#1a1433';
-    ctx.font = '800 12px "Noto Sans TC", sans-serif';
+    ctx.font = '900 10px "Noto Sans TC", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${v.coins}幣`, 5, 1);
+    ctx.fillText(`${v.coins}幣`, ITEM_W / 2 - 9, r - 6);
     ctx.restore();
   }
 
@@ -77,11 +96,17 @@ export function createClaw(container) {
   runLoop((dt) => {
     claw.t += dt;
     switch (claw.phase) {
-      case 'idle':
-      case 'moving': {
-        claw.x += claw.dir * 115 * dt;
+      case 'idle': {
+        // 沒在玩的時候慢慢晃，看起來像機台在待機
+        claw.x += claw.dir * 40 * dt;
         if (claw.x > W - 30) { claw.x = W - 30; claw.dir = -1; }
         if (claw.x < 80) { claw.x = 80; claw.dir = 1; }
+        break;
+      }
+      case 'moving': {
+        claw.x = Math.max(80, Math.min(W - 30, claw.x + claw.steer * SPEED * dt));
+        claw.left -= dt;
+        if (claw.left <= 0) autoDrop?.();
         break;
       }
       case 'down': {
@@ -170,20 +195,38 @@ export function createClaw(container) {
     // 玻璃反光
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
     ctx.beginPath(); ctx.moveTo(W - 80, 40); ctx.lineTo(W - 50, 40); ctx.lineTo(W - 120, FLOOR); ctx.lineTo(W - 150, FLOOR); ctx.fill();
+    if (claw.phase === 'moving') {
+      bigText(ctx, `${Math.ceil(claw.left)}`, W - 24, 48, 18, claw.left < 5 ? '#ff5470' : '#fff');
+      // 爪子正下方的瞄準虛線
+      ctx.strokeStyle = 'rgba(255,211,107,0.5)';
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.moveTo(claw.x, claw.y + 36); ctx.lineTo(claw.x, FLOOR); ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (message) bigText(ctx, message, W / 2, 70, 16, '#ffd36b');
     return true;
   }, canvas);
 
   return {
     // 開始一次：先讓爪子移動，玩家按下去時呼叫 drop()
-    start() {
+    // onTimeout：時間到要自動下爪時呼叫
+    start(onTimeout) {
       message = '';
       claw.phase = 'moving';
+      claw.steer = 0;
+      claw.left = STEER_TIME;
+      autoDrop = () => { autoDrop = null; onTimeout?.(); };
+    },
+    // dir：-1 往左、1 往右、0 停
+    steer(dir) {
+      claw.steer = dir;
     },
     drop() {
       return new Promise((resolve) => {
         if (claw.phase !== 'moving') return resolve(0);
         onDone = resolve;
+        autoDrop = null;
+        claw.steer = 0;
         claw.phase = 'down';
         claw.open = 1;
       });

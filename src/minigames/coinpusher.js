@@ -1,10 +1,13 @@
-// 推錢幣：從上往下看的推幣機。一局 15 枚硬幣，點哪裡就從哪裡丟下去。
-// 推板來回推，桌上的硬幣互相擠，掉出前緣的就是你的：銀幣 1 分、金幣 3 分。免費玩，不用花代幣。
+// 推錢幣：從上往下看的推幣機。花票券換一局 15 枚硬幣，點哪裡就從哪裡丟下去。
+// 推板來回推，桌上的硬幣互相擠，掉出前緣時看落在哪一區給分，金幣再乘 3。
+// 分區和開局硬幣數經過模擬：一局平均拿回約 8～9 成票券（和夾票機一樣是消耗票券的玩法）。
 import { makeCanvas, runLoop, bigText, roundRect } from './common.js';
 
 const W = 330, H = 460;
 const LEFT = 40, RIGHT = 290, BACK = 56, EDGE = 410, R = 14;
-const COINS = 15, START_COINS = 68, START_GOLD = 6;
+const COINS = 15, START_COINS = 57, START_GOLD = 6;
+export const ZONES = [0, 0, 5, 0, 1]; // 前緣由左到右每區的分數
+const ZONE_W = (RIGHT - LEFT) / ZONES.length;
 const PUSH_MIN = 120, PUSH_MAX = 178, PUSH_PERIOD = 2.6;
 const COOLDOWN = 0.35;
 
@@ -21,7 +24,7 @@ export function playCoinPusher(container) {
     const pusherAt = (time) => PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (0.5 - 0.5 * Math.cos((time * Math.PI * 2) / PUSH_PERIOD));
     let pusher = pusherAt(0);
 
-    // 開局先把桌面鋪滿，推板一推才擠得動前排（模擬算過：約 70 枚時 15 枚平均推下 11 分）
+    // 開局先把桌面鋪滿，推板一推才擠得動前排
     for (let i = 0; i < START_COINS; i++) {
       coins.push({
         x: LEFT + R + Math.random() * (RIGHT - LEFT - 2 * R),
@@ -101,10 +104,11 @@ export function playCoinPusher(container) {
         for (let i = coins.length - 1; i >= 0; i--) {
           const c = coins[i];
           if (c.y > EDGE) {
-            const pts = c.gold ? 3 : 1;
+            const zone = Math.min(ZONES.length - 1, Math.max(0, Math.floor((c.x - LEFT) / ZONE_W)));
+            const pts = ZONES[zone] * (c.gold ? 3 : 1);
             score += pts;
             idle = 0;
-            pops.push({ text: `+${pts}`, x: c.x, y: EDGE + 10, t: 0, color: c.gold ? '#ffd36b' : '#fff' });
+            pops.push({ text: pts ? `+${pts}` : '0', x: c.x, y: EDGE + 10, t: 0, color: pts ? (c.gold ? '#ffd36b' : '#fff') : '#8a7fa8' });
             falling.push({ ...c, t: 0 });
             coins.splice(i, 1);
           }
@@ -138,9 +142,17 @@ export function playCoinPusher(container) {
       // 前緣燈條
       ctx.fillStyle = `hsl(${(t * 120) % 360} 90% 60%)`;
       ctx.fillRect(LEFT, EDGE, RIGHT - LEFT, 5);
-      ctx.fillStyle = '#12061d';
-      ctx.fillRect(LEFT, EDGE + 5, RIGHT - LEFT, H - EDGE - 5);
-      bigText(ctx, '掉進這裡就是你的', W / 2, EDGE + 32, 13, '#c9b6ff');
+      // 前緣分區：顏色越亮分數越高
+      for (let i = 0; i < ZONES.length; i++) {
+        const v = ZONES[i];
+        const x = LEFT + i * ZONE_W;
+        ctx.fillStyle = v >= 5 ? '#ffb300' : v > 0 ? '#3aa0ff' : '#2a1640';
+        ctx.fillRect(x + 1, EDGE + 5, ZONE_W - 2, H - EDGE - 5);
+        bigText(ctx, v ? `${v} 分` : '銘謝', x + ZONE_W / 2, EDGE + 26, v >= 5 ? 17 : 13, v ? '#fff' : '#8a7fa8');
+        // 桌面上淡淡的分區線，讓人知道往哪推
+        ctx.fillStyle = v >= 5 ? 'rgba(255,179,0,0.13)' : v > 0 ? 'rgba(58,160,255,0.1)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(x, pusher, ZONE_W, EDGE - pusher);
+      }
       // 兩側
       ctx.fillStyle = '#ff5ea8';
       ctx.fillRect(LEFT - 6, BACK, 6, EDGE - BACK);
@@ -161,7 +173,8 @@ export function playCoinPusher(container) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       roundRect(ctx, 8, 8, W - 16, 38, 12);
       ctx.fill();
-      bigText(ctx, `🪙 剩 ${left} 枚`, 78, 27, 16);
+      bigText(ctx, `🪙 剩 ${left} 枚`, 70, 27, 16);
+      bigText(ctx, '金幣 ×3', W / 2 + 8, 27, 12, '#ffd36b');
       bigText(ctx, `${score} 分`, 250, 27, 18, '#ffd36b');
       if (t < 3 && !finished) bigText(ctx, '點桌面丟硬幣', W / 2, 250, 22, '#ffd36b');
 

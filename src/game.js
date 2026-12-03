@@ -37,7 +37,7 @@ function freshState() {
     tickets: 0,
     freePulls: ECONOMY.freePulls,
     inventory: [], // { uid, itemId, cond }  cond = null 代表尚未鑑定
-    vouchers: [], // 夾娃娃機夾到的代幣兌換券 { uid, coins }
+    vouchers: [], // 夾票機夾到的代幣兌換券 { uid, coins }
     discovered: {}, // itemId -> 累積獲得次數
     stats: { pulls: 0, coinsSpent: 0, best: {}, plays: {} },
     daily: null, // { date, tasks: [{ id, progress, claimed }] }
@@ -239,6 +239,23 @@ export class Game {
     this.track('earn', tickets);
     this.save();
     return { tickets, isBest };
+  }
+
+  // 遊戲中途扣票券（夜市彈珠台選倍率時用）
+  spendTickets(n) {
+    if (this.state.tickets < n) return false;
+    this.state.tickets -= n;
+    this.save();
+    return true;
+  }
+
+  // 要花票券才能玩的小遊戲（例如推錢幣）
+  startPaidMini(id) {
+    const cost = MINIGAMES[id].cost || 0;
+    if (this.state.tickets < cost) return false;
+    this.state.tickets -= cost;
+    this.save();
+    return true;
   }
 
   startClaw() {

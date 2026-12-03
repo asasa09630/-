@@ -73,18 +73,18 @@ export const MINIGAMES = {
   darts: { name: '飛鏢挑戰', icon: '🎯', pointsPerTicket: 10, desc: '準星會晃動，抓準時機點一下射出飛鏢。一局 3 鏢。' },
   mole: { name: '打地鼠', icon: '🔨', pointsPerTicket: 3, desc: '20 秒內打越多越好。金地鼠 +3 分，打到炸彈 -3 分。' },
   hoops: { name: '籃球機', icon: '🏀', pointsPerTicket: 5, desc: '30 秒投籃，指標晃到籃框正下方時點一下出手。最後 10 秒每球 3 分，籃框會開始移動。' },
-  slots: { name: '目押老虎機', icon: '🎰', pointsPerTicket: 1, desc: '靠眼力不靠運氣：三個滾輪依序按停止，停在一樣的圖案就有票券。' },
+  slots: { name: '拉霸目押機', icon: '🎰', pointsPerTicket: 1, desc: '往下拉右邊的拉桿讓滾輪轉起來，再按三個停止鈕。靠眼力不靠運氣，停在一樣的圖案就有票券。' },
   dumpling: { name: '吃餃子大胃王', icon: '🥟', pointsPerTicket: 3, desc: '20 秒和電腦比誰吃得多。連點畫面咬餃子，4 口一顆；噎到量表滿了會卡 2 秒，記得按喝水。贏了額外 +10 分。' },
-  pinball: { name: '彈珠台', icon: '🪩', pointsPerTicket: 35, desc: '點畫面左半邊、右半邊揮擋板（電腦可用 ← →）。撞彈跳柱 +10，點亮星星 +25，四顆全亮 +100。3 顆球，最多 60 秒。' },
-  pusher: { name: '推錢幣', icon: '🪙', pointsPerTicket: 1, desc: '免費給你 15 枚遊戲幣，點桌面丟下去。推板把硬幣往前推，掉出前緣的銀幣 1 分、金幣 3 分。' },
-  bowling: { name: '保齡球機', icon: '🎳', pointsPerTicket: 3, desc: '一局 5 球。點一下決定位置，再點一下決定方向。倒幾支得幾分，全倒再 +5。' },
+  pachinko: { name: '夜市彈珠台', icon: '🎱', pointsPerTicket: 1, payout: true, desc: '台灣夜市的賓果彈珠台。先選投 1、2、3 或 5 張票券（就是倍率），一局 10 顆鋼珠。往下拉發射桿再放開，越大力落得越左邊。亮 8 格回本、9 格 2 倍、10 格 4 倍，每連一條線再加 6 倍。平均拿回約 9 成。' },
+  pusher: { name: '推錢幣', icon: '🪙', pointsPerTicket: 1, cost: 5, desc: '花 5 張票券換 15 枚遊戲幣，點桌面丟下去。推板把硬幣往前推，掉出前緣時看落在哪一區：中間 5 分、右邊 1 分、其他銘謝惠顧，金幣再乘 3。平均拿回約 8～9 成票券。' },
+  bowling: { name: '保齡球機', icon: '🎳', pointsPerTicket: 4, desc: '5 局，每局最多兩球。點一下決定站位，再點一下決定方向。正中 1 號瓶容易留瓶，打 1、3 號瓶中間最容易全倒。倒幾支得幾分，全倒 +5、補中 +2。' },
 };
 
 // 老虎機賠率（直接是票券數）
 export const SLOT_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '🍉', '7️⃣'];
 export const SLOT_PAYOUT = { triple7: 15, triple: 6, pair: 1 };
 
-// 夾娃娃機：花票券夾「代幣兌換券」，夾到後拿去服務台換代幣。
+// 夾票機：花票券夾「代幣兌換券」，夾到後拿去服務台換代幣。
 // grip = 對準時夾住不滑落的機率。越大張的券越滑，平均下來每次期望值低於成本。
 export const CLAW = {
   costTickets: 5,
@@ -109,7 +109,7 @@ export const DAILY_TASKS = [
   { id: 'mole25', text: '打地鼠單局拿到 25 分', event: 'best:mole', target: 25, reward: 8, mode: 'max' },
   { id: 'hoops20', text: '籃球機單局拿到 20 分', event: 'best:hoops', target: 20, reward: 8, mode: 'max' },
   { id: 'dumpling2', text: '參加 2 場大胃王比賽', event: 'play:dumpling', target: 2, reward: 6 },
-  { id: 'pinball2', text: '玩 2 局彈珠台', event: 'play:pinball', target: 2, reward: 6 },
+  { id: 'pachinko2', text: '玩 2 局夜市彈珠台', event: 'play:pachinko', target: 2, reward: 6 },
   { id: 'pusher2', text: '玩 2 局推錢幣', event: 'play:pusher', target: 2, reward: 6 },
   { id: 'bowling2', text: '打 2 局保齡球', event: 'play:bowling', target: 2, reward: 6 },
   { id: 'dumpling30', text: '大胃王比賽單局拿到 30 分', event: 'best:dumpling', target: 30, reward: 8, mode: 'max' },

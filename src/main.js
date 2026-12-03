@@ -6,7 +6,7 @@ import { drawBoard } from './minigames/darts.js';
 import {
   canvasTexture, label, box, buildMysteryMachine, updateMysteryMachine, takeBox, restockBox,
   buildSlotMachine, buildClawMachine, buildMoleMachine, updateMoles, buildHoopsMachine,
-  buildDumplingTable, buildPinballMachine, buildCoinPusher, buildBowlingMachine,
+  buildDumplingTable, buildPachinkoMachine, buildCoinPusher, buildBowlingMachine,
 } from './props.js';
 
 const ROOM = { minX: -8, maxX: 8, minZ: -6, maxZ: 6 };
@@ -188,10 +188,10 @@ placeOnRightWall(hoopsM.group, 4.0, 2.1);
 obstacles.push({ minX: 5.75, maxX: 8, minZ: 3.25, maxZ: 4.75 });
 
 // 第二批：彈珠台、推錢幣在後牆空位，大胃王桌靠左牆，保齡球道在左前方
-const pinballM = buildPinballMachine();
-pinballM.group.position.set(-1.7, 0, -5.25);
-scene.add(pinballM.group);
-obstacles.push({ minX: -2.15, maxX: -1.25, minZ: -6, maxZ: -4.5 });
+const pachinkoM = buildPachinkoMachine();
+pachinkoM.group.position.set(-1.7, 0, -5.55);
+scene.add(pachinkoM.group);
+obstacles.push({ minX: -2.2, maxX: -1.2, minZ: -6, maxZ: -5.15 });
 const pusherM = buildCoinPusher();
 pusherM.group.position.set(2.45, 0, -5.3);
 scene.add(pusherM.group);
@@ -272,10 +272,10 @@ const BACK = new THREE.Vector3(0, 0, -1);
   { name: 'machine', prompt: '🎁 神秘盲盒', root: machine, approach: [-4.3, -3.75], face: BACK, open: () => ui.openGacha() },
   { name: 'slots', prompt: '🎰 老虎機', root: slotMachine, approach: [0.3, -4.1], face: BACK, open: () => ui.openMini('slots') },
   { name: 'darts', prompt: '🎯 玩飛鏢', root: darts, approach: [4.5, -2.3], face: BACK, open: () => ui.openMini('darts') },
-  { name: 'claw', prompt: '🧸 夾娃娃機', root: clawM.group, approach: [5.8, -2.5], face: R, open: () => ui.openClaw() },
+  { name: 'claw', prompt: '🎟️ 夾票機', root: clawM.group, approach: [5.8, -2.5], face: R, open: () => ui.openClaw() },
   { name: 'mole', prompt: '🔨 打地鼠', root: moleM.group, approach: [5.7, 0.9], face: R, open: () => ui.openMini('mole') },
   { name: 'hoops', prompt: '🏀 籃球機', root: hoopsM.group, approach: [5.15, 4.0], face: R, open: () => ui.openMini('hoops') },
-  { name: 'pinball', prompt: '🪩 彈珠台', root: pinballM.group, approach: [-1.7, -3.95], face: BACK, open: () => ui.openMini('pinball') },
+  { name: 'pachinko', prompt: '🎱 夜市彈珠台', root: pachinkoM.group, approach: [-1.7, -4.45], face: BACK, open: () => ui.openMini('pachinko') },
   { name: 'pusher', prompt: '🪙 推錢幣', root: pusherM.group, approach: [2.45, -4.0], face: BACK, open: () => ui.openMini('pusher') },
   { name: 'dumpling', prompt: '🥟 大胃王比賽', root: dumplingM.group, approach: [-6.0, -2.2], face: new THREE.Vector3(-1, 0, 0), open: () => ui.openMini('dumpling') },
   { name: 'bowling', prompt: '🎳 保齡球機', root: bowlingM.group, approach: [-4.5, 5.3], face: new THREE.Vector3(-1, 0, 0), open: () => ui.openMini('bowling') },
@@ -456,6 +456,7 @@ function tick() {
   // 機台燈光：跑馬燈時亮被選中的格子，平常緩慢呼吸
   updateMysteryMachine(mystery, highlighted, t, dt);
   updateMoles(moleM.moles, t);
+  pachinkoM.bulbs.forEach((b, i) => { b.material.emissiveIntensity = (Math.floor(t * 5) + i) % 3 === 0 ? 1.6 : 0.2; });
   pusherM.pusher.position.z = -0.3 + Math.sin(t * 2.4) * 0.07;
   pusherM.strip.material.emissive.setHSL((t * 0.3) % 1, 0.9, 0.55);
   clawM.claw.position.x = Math.sin(t * 0.7) * 0.45;
