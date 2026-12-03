@@ -262,9 +262,9 @@ export function buildMysteryMachine() {
         map: qTex, emissive: 0xf6dc8d, emissiveMap: qTex, emissiveIntensity: 0.12, roughness: 0.3, metalness: 0.3,
       });
       const side = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: 0.85, roughness: 0.35, emissive: 0xf6dc8d, emissiveIntensity: 0.0 });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, 0.14), [side, side, side, side, front, side]);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.94, ch * 0.94, 0.28), [side, side, side, side, front, side]);
       const p = faceToLocal(CELL_X(c) + CELL_W / 2, ROW_Y(r) + CELL_H / 2);
-      mesh.position.set(p.x, p.y, M_D / 2 + 0.07);
+      mesh.position.set(p.x, p.y, M_D / 2 + 0.14);
       mesh.castShadow = true;
       mesh.userData.mats = [front, side];
       mesh.userData.baseZ = mesh.position.z;
@@ -306,7 +306,7 @@ export function updateMachineCells(cells, highlighted, t, dt) {
     const k = Math.min(1, dt * 20);
     front.emissiveIntensity += (want - front.emissiveIntensity) * k;
     side.emissiveIntensity += ((on ? 0.8 : 0) - side.emissiveIntensity) * k;
-    const z = cell.userData.baseZ + (on ? 0.08 : 0);
+    const z = cell.userData.baseZ + (on ? 0.12 : 0);
     cell.position.z += (z - cell.position.z) * k;
   }
 }

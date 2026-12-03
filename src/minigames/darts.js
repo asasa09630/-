@@ -67,13 +67,14 @@ export { drawBoard };
 
 // 在 container 內開一局，結束時 resolve 總分。
 export function playDarts(container) {
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
   return new Promise((resolve) => {
     container.innerHTML = `
       <div class="darts">
         <div class="darts-info"><span class="darts-left"></span><span class="darts-score">0 分</span></div>
         <div class="darts-stage">
-          <canvas width="${SIZE}" height="${SIZE}" class="darts-board"></canvas>
-          <canvas width="${SIZE}" height="${SIZE}" class="darts-fx"></canvas>
+          <canvas width="${SIZE * DPR}" height="${SIZE * DPR}" class="darts-board"></canvas>
+          <canvas width="${SIZE * DPR}" height="${SIZE * DPR}" class="darts-fx"></canvas>
         </div>
         <div class="darts-msg">準星會晃動，抓準時機點一下射出飛鏢！</div>
       </div>`;
@@ -82,8 +83,11 @@ export function playDarts(container) {
     const left = container.querySelector('.darts-left');
     const scoreEl = container.querySelector('.darts-score');
     const msg = container.querySelector('.darts-msg');
-    drawBoard(board.getContext('2d'));
+    const bctx = board.getContext('2d');
+    bctx.scale(DPR, DPR);
+    drawBoard(bctx);
     const ctx = fx.getContext('2d');
+    ctx.scale(DPR, DPR);
 
     const darts = [];
     let total = 0;
