@@ -7,13 +7,20 @@ import { playDarts } from './minigames/darts.js';
 import { playMole } from './minigames/mole.js';
 import { playHoops } from './minigames/hoops.js';
 import { playSlots } from './minigames/slots.js';
+import { playDumpling } from './minigames/dumpling.js';
+import { playPinball } from './minigames/pinball.js';
+import { playCoinPusher } from './minigames/coinpusher.js';
+import { playBowling } from './minigames/bowling.js';
 import { createClaw } from './minigames/claw.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const PLAY = { darts: playDarts, mole: playMole, hoops: playHoops, slots: playSlots };
+const PLAY = {
+  darts: playDarts, mole: playMole, hoops: playHoops, slots: playSlots,
+  dumpling: playDumpling, pinball: playPinball, pusher: playCoinPusher, bowling: playBowling,
+};
 
 // 免費抽時九格跑馬燈的行進順序（蛇形）
 const SNAKE = [0, 1, 2, 5, 4, 3, 6, 7, 8];

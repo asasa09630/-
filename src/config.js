@@ -74,6 +74,10 @@ export const MINIGAMES = {
   mole: { name: '打地鼠', icon: '🔨', pointsPerTicket: 3, desc: '20 秒內打越多越好。金地鼠 +3 分，打到炸彈 -3 分。' },
   hoops: { name: '籃球機', icon: '🏀', pointsPerTicket: 5, desc: '30 秒投籃，指標晃到籃框正下方時點一下出手。最後 10 秒每球 3 分，籃框會開始移動。' },
   slots: { name: '目押老虎機', icon: '🎰', pointsPerTicket: 1, desc: '靠眼力不靠運氣：三個滾輪依序按停止，停在一樣的圖案就有票券。' },
+  dumpling: { name: '吃餃子大胃王', icon: '🥟', pointsPerTicket: 3, desc: '20 秒和電腦比誰吃得多。連點畫面咬餃子，4 口一顆；噎到量表滿了會卡 2 秒，記得按喝水。贏了額外 +10 分。' },
+  pinball: { name: '彈珠台', icon: '🪩', pointsPerTicket: 35, desc: '點畫面左半邊、右半邊揮擋板（電腦可用 ← →）。撞彈跳柱 +10，點亮星星 +25，四顆全亮 +100。3 顆球，最多 60 秒。' },
+  pusher: { name: '推錢幣', icon: '🪙', pointsPerTicket: 1, desc: '免費給你 15 枚遊戲幣，點桌面丟下去。推板把硬幣往前推，掉出前緣的銀幣 1 分、金幣 3 分。' },
+  bowling: { name: '保齡球機', icon: '🎳', pointsPerTicket: 3, desc: '一局 5 球。點一下決定位置，再點一下決定方向。倒幾支得幾分，全倒再 +5。' },
 };
 
 // 老虎機賠率（直接是票券數）
@@ -104,5 +108,11 @@ export const DAILY_TASKS = [
   { id: 'earn30', text: '今天靠遊戲和賣東西賺 30 張票券', event: 'earn', target: 30, reward: 10 },
   { id: 'mole25', text: '打地鼠單局拿到 25 分', event: 'best:mole', target: 25, reward: 8, mode: 'max' },
   { id: 'hoops20', text: '籃球機單局拿到 20 分', event: 'best:hoops', target: 20, reward: 8, mode: 'max' },
+  { id: 'dumpling2', text: '參加 2 場大胃王比賽', event: 'play:dumpling', target: 2, reward: 6 },
+  { id: 'pinball2', text: '玩 2 局彈珠台', event: 'play:pinball', target: 2, reward: 6 },
+  { id: 'pusher2', text: '玩 2 局推錢幣', event: 'play:pusher', target: 2, reward: 6 },
+  { id: 'bowling2', text: '打 2 局保齡球', event: 'play:bowling', target: 2, reward: 6 },
+  { id: 'dumpling30', text: '大胃王比賽單局拿到 30 分', event: 'best:dumpling', target: 30, reward: 8, mode: 'max' },
+  { id: 'bowling35', text: '保齡球單局拿到 35 分', event: 'best:bowling', target: 35, reward: 8, mode: 'max' },
   { id: 'darts60', text: '飛鏢單局拿到 60 分', event: 'best:darts', target: 60, reward: 8, mode: 'max' },
 ];
